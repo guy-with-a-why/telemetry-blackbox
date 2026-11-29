@@ -11,11 +11,11 @@ use embassy_stm32::interrupt::{self, InterruptExt, Priority};
 use embassy_stm32::peripherals::{TIM3, TIM5};
 use embassy_stm32::time::Hertz;
 use embassy_stm32::timer::low_level::{RoundTo, Timer};
-use firmware::{LOOP_HZ, LoopTiming, Tick};
+use firmware::{LOOP_HZ, LoopTiming, Recorder, Tick};
 use panic_halt as _;
 
-/// The loop's timing, for telemetry to read. The name isn't mangled, so
-/// Renode's monitor can find it.
+/// The loop's timing, for telemetry to read. Only the control loop's
+/// recorder writes it. The name isn't mangled, so Renode's monitor can find it.
 #[expect(unsafe_code, reason = "no_mangle is unsafe if two symbols clash")]
 #[unsafe(no_mangle)]
 static LOOP_TIMING: LoopTiming = LoopTiming::new();
@@ -28,6 +28,8 @@ struct ControlLoop {
     /// A free-running microsecond clock that needs no interrupt.
     clock: Timer<'static, TIM5>,
     led: Output<'static>,
+    /// The only writer of `LOOP_TIMING`.
+    recorder: Recorder<'static>,
 }
 
 static CONTROL_LOOP: Mutex<RefCell<Option<ControlLoop>>> = Mutex::new(RefCell::new(None));
@@ -62,12 +64,17 @@ async fn main(_spawner: embassy_executor::Spawner) {
     // hand-off below.
     timer.start();
 
+    let recorder = LOOP_TIMING
+        .recorder()
+        .expect("nothing takes the recorder before main");
+
     cortex_m::interrupt::free(|cs| {
         CONTROL_LOOP.borrow(cs).replace(Some(ControlLoop {
             timer,
             period,
             clock,
             led,
+            recorder,
         }));
     });
 
@@ -111,13 +118,13 @@ fn TIM3() {
         control.timer.clear_update_interrupt();
 
         // The work of the loop goes here. For now it blinks the LED at 1 Hz.
-        if LOOP_TIMING.ticks().is_multiple_of(LOOP_HZ / 2) {
+        if control.recorder.ticks().is_multiple_of(LOOP_HZ / 2) {
             control.led.toggle();
         }
 
         // If the timer has overflowed again, this tick missed its deadline.
         let overran = regs.sr().read().uif();
-        LOOP_TIMING.record(Tick {
+        control.recorder.record(Tick {
             start_us,
             latency,
             period: control.period,
