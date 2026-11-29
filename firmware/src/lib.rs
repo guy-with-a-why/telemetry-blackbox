@@ -127,7 +127,9 @@ impl Recorder<'_> {
         let counts = &mut self.counts;
         if counts.ticks > 0 {
             let elapsed = release_us.wrapping_sub(self.last_release_us);
-            let periods = (elapsed + PERIOD_US / 2) / PERIOD_US;
+            // A release before the last one wraps elapsed, so the rounding
+            // wraps too rather than overflow.
+            let periods = elapsed.wrapping_add(PERIOD_US / 2) / PERIOD_US;
             if periods > 1 {
                 counts.missed = counts.missed.wrapping_add(periods - 1);
             } else {
@@ -253,6 +255,16 @@ mod tests {
         // latency looks small. Only the free-running clock shows the gap.
         recorder.record(tick(2_200, 3_200, false));
         assert_eq!(timing.snapshot().missed, 1);
+    }
+
+    #[test]
+    fn copes_with_a_release_before_the_last() {
+        let timing = LoopTiming::new();
+        let mut recorder = timing.recorder().unwrap();
+        recorder.record(tick(1_000, 0, false));
+        // An entry with no update event can release a microsecond early.
+        recorder.record(tick(999, 0, false));
+        assert_eq!(timing.snapshot().missed, 0);
     }
 
     #[test]
