@@ -12,6 +12,7 @@ build it, so they keep the history clean and the site honest.
 ## While I work
 
 - One issue, one small change. If it grows, I split it.
+- New behaviour comes with a test, and `just test` runs it.
 - Real logic lives in programs and scripts. The justfile only calls them.
 - If I change a diagram, I edit the `.d2` file and run `just diagrams`.
 - If I learn something worth keeping, it goes in an ADR or a runbook, in my own
