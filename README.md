@@ -8,6 +8,7 @@
 <p align="center">
   <a href="https://github.com/guy-with-a-why/telemetry-blackbox/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI status on main" src="https://img.shields.io/github/actions/workflow/status/guy-with-a-why/telemetry-blackbox/ci.yml?branch=main&event=push&label=CI"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/guy-with-a-why/telemetry-blackbox"><img alt="OpenSSF Scorecard" src="https://img.shields.io/ossf-scorecard/github.com/guy-with-a-why/telemetry-blackbox?label=OpenSSF%20Scorecard"></a>
+  <a href="https://www.bestpractices.dev/projects/16694"><img alt="OpenSSF Best Practices" src="https://img.shields.io/cii/level/16694?label=OpenSSF%20Best%20Practices"></a>
   <a href="https://app.codecov.io/gh/guy-with-a-why/telemetry-blackbox"><img alt="Line coverage on Codecov" src="https://codecov.io/gh/guy-with-a-why/telemetry-blackbox/graph/badge.svg"></a>
   <a href="https://github.com/guy-with-a-why/telemetry-blackbox/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/guy-with-a-why/telemetry-blackbox?label=release"></a>
 </p>
@@ -292,7 +293,19 @@ Dependencies and code are scanned on every pull request and every Monday. The
 [security policy](https://github.com/guy-with-a-why/telemetry-blackbox/security/policy)
 says how to report a vulnerability and the order I handle one in, from triage
 to the public write-up. A weakness found in my own code gets a
-[directive](docs/directives/).
+[directive](docs/directives/). The answers behind the
+[OpenSSF Best Practices badge](https://www.bestpractices.dev/projects/16694),
+each with a link to its evidence, are in
+[`.bestpractices.json`](https://github.com/guy-with-a-why/telemetry-blackbox/blob/main/.bestpractices.json).
+
+## Contributing
+
+Bugs and ideas go in the
+[issues](https://github.com/guy-with-a-why/telemetry-blackbox/issues).
+[CONTRIBUTING.md](https://github.com/guy-with-a-why/telemetry-blackbox/blob/main/CONTRIBUTING.md)
+says how a change reaches `main`, and
+[DEVELOPING.md](https://github.com/guy-with-a-why/telemetry-blackbox/blob/main/DEVELOPING.md)
+how to build and test one.
 
 ## Licence
 
