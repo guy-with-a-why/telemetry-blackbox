@@ -115,16 +115,23 @@ fn TIM3() {
     };
     let regs = control.timer.regs_core();
 
+    // An entry with no update event, such as a second pend, isn't a tick. It
+    // leaves before reading the counts, so an overflow can't land mid-read.
+    if !regs.sr().read().uif() {
+        return;
+    }
     // How far the timer has counted since its update event: the time this
     // tick waited to start.
     let latency = u32::from(regs.cnt().read().cnt());
     // TIM3's count wraps each period, but TIM5's runs on, so it shows a tick
     // that started more than a period late.
     let start_us = control.clock.regs_gp32().cnt().read();
-    // An entry with no update event, such as a second pend, isn't a tick.
-    if !control.timer.clear_update_interrupt() {
-        return;
-    }
+    // A flag clears when written 0 and ignores a 1, so one write clears UIF
+    // alone. A read-modify-write would also clear a flag set in between.
+    regs.sr().write(|w| {
+        w.0 = !0;
+        w.set_uif(false);
+    });
 
     // The work of the loop goes here. For now it blinks the LED at 1 Hz.
     if control.recorder.ticks().is_multiple_of(LOOP_HZ / 2) {
