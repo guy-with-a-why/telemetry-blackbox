@@ -4,6 +4,7 @@
 #![no_main]
 
 use core::cell::Cell;
+use core::num::NonZeroU32;
 
 use cortex_m::interrupt::Mutex;
 use embassy_stm32::gpio::{Level, Output, Speed};
@@ -24,7 +25,7 @@ static LOOP_TIMING: LoopTiming = LoopTiming::new();
 struct ControlLoop {
     timer: Timer<'static, TIM3>,
     /// Counts of TIM3 in one period.
-    period: u32,
+    period: NonZeroU32,
     /// A free-running microsecond clock that needs no interrupt.
     clock: Timer<'static, TIM5>,
     led: Output<'static>,
@@ -52,7 +53,7 @@ async fn main(_spawner: embassy_executor::Spawner) {
     let timer = Timer::new(p.TIM3);
     timer.set_frequency(Hertz(LOOP_HZ), RoundTo::Slower);
     timer.generate_update_event();
-    let period = u32::from(timer.regs_core().arr().read().arr()) + 1;
+    let period = NonZeroU32::MIN.saturating_add(u32::from(timer.regs_core().arr().read().arr()));
 
     // TIM5 is 32-bit and counts microseconds for 71 minutes before it wraps.
     // embassy-time can't do this job: its clock relies on TIM2's interrupt,

@@ -2,6 +2,7 @@
 
 #![no_std]
 
+use core::num::NonZeroU32;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 /// The control loop runs at this rate.
@@ -19,8 +20,9 @@ pub struct Tick {
     /// How far the loop's timer had counted since the update event that
     /// released this tick.
     pub latency: u32,
-    /// Counts of the loop's timer in one period.
-    pub period: u32,
+    /// Counts of the loop's timer in one period. It can't be zero, so
+    /// recording a tick can't panic.
+    pub period: NonZeroU32,
     /// Whether the next update event came before the tick's work finished.
     pub overran: bool,
 }
@@ -118,7 +120,8 @@ impl Recorder<'_> {
         // When the update event fired. The timer's count wraps each period,
         // but the free-running clock doesn't, so whole periods between two
         // releases show any update events that merged into one.
-        let latency_us = u64::from(tick.latency) * u64::from(PERIOD_US) / u64::from(tick.period);
+        let latency_us =
+            u64::from(tick.latency) * u64::from(PERIOD_US) / u64::from(tick.period.get());
         let release_us = tick.start_us.wrapping_sub(latency_us as u32);
 
         let counts = &mut self.counts;
@@ -159,7 +162,7 @@ mod tests {
     use super::*;
 
     /// At 16 MHz one period is 16,000 counts, and 16 counts are 1 µs.
-    const PERIOD: u32 = 16_000;
+    const PERIOD: NonZeroU32 = NonZeroU32::new(16_000).unwrap();
 
     fn tick(start_us: u32, latency: u32, overran: bool) -> Tick {
         Tick {
