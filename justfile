@@ -34,10 +34,9 @@ vulns:
     cargo deny check bans licenses sources
     cd firmware && cargo deny --target thumbv7em-none-eabihf check bans licenses sources
 
-# Build the docs site into book/: the README becomes its introduction, the
-# flight strip and log come from the issues and the coverage badge from
-# `just coverage`, if it has run. The introduction links the strips this build
-# draws, not the ones last published
+# Build the docs site into book/: the README becomes its introduction and the
+# flight strip and log come from the issues. The introduction links the strips
+# this build draws, not the ones last published
 docs:
     sed -e 's#](docs/#](#g' -e 's#src="docs/#src="#g' -e 's#srcset="docs/#srcset="#g' \
         -e 's#(\.\./\.\./milestone#(https://github.com/guy-with-a-why/telemetry-blackbox/milestone#g' \
@@ -47,17 +46,14 @@ docs:
     npm --prefix tools/flight ci --silent
     npm --prefix tools/flight run --silent build
     mdbook build
-    if [[ -f target/coverage/coverage.json ]]; then cp target/coverage/coverage.json book/; fi
 
 # Jot a timestamped note for tonight's blog post, e.g. just note "the board boots"
 note +text:
     @mkdir -p ~/.local/state/telemetry-blackbox
     @printf '%s  %s\n' "$(date +%H:%M)" {{ quote(text) }} | tee -a ~/.local/state/telemetry-blackbox/notes-$(date +%F).log
 
-# Lint and test the helper scripts and the flight strips
+# Lint and test the flight strips
 test-scripts:
-    uvx ruff@0.14.0 check scripts
-    uv run --no-project --with pytest==9.2.0 pytest -q scripts
     npm --prefix tools/flight ci --silent
     npm --prefix tools/flight run --silent typecheck
     npm --prefix tools/flight run --silent lint
@@ -86,14 +82,16 @@ test:
     cd firmware && cargo test --lib --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
     cd tools/bbcheck && uv run --locked pytest
 
-# Measure line coverage across Rust and bbcheck, and write the badge to
-# target/coverage/coverage.json
+# Measure line coverage across the crates, the firmware library and bbcheck,
+# and write an lcov report for each to target/coverage/ for Codecov. bbcheck
+# runs from the root, so its paths match the repo's
 coverage:
     mkdir -p target/coverage
-    cargo llvm-cov --workspace --locked --json --summary-only --output-path target/coverage/rust.json
-    cd tools/bbcheck && COVERAGE_FILE=../../target/coverage/.coverage uv run --locked pytest \
-        --cov=bbcheck --cov-report=term --cov-report=json:../../target/coverage/python.json
-    python3 scripts/coverage_badge.py target/coverage/rust.json target/coverage/python.json target/coverage/coverage.json
+    cargo llvm-cov --workspace --locked --lcov --output-path target/coverage/rust.lcov
+    cd firmware && cargo llvm-cov --lib --locked --target "$(rustc -vV | sed -n 's/^host: //p')" \
+        --lcov --output-path ../target/coverage/firmware.lcov
+    COVERAGE_FILE=target/coverage/.coverage uv run --locked --project tools/bbcheck pytest tools/bbcheck \
+        --cov=bbcheck --cov-report=term --cov-report=lcov:target/coverage/python.lcov
 
 # Run the registry and caches the VMs use from the host
 host:
