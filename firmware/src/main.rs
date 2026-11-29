@@ -127,7 +127,7 @@ fn TIM3() {
     // that started more than a period late.
     let start_us = control.clock.regs_gp32().cnt().read();
     // A flag clears when written 0 and ignores a 1, so one write clears UIF
-    // alone. A read-modify-write would also clear a flag set in between.
+    // alone.
     regs.sr().write(|w| {
         w.0 = !0;
         w.set_uif(false);
@@ -150,7 +150,7 @@ fn TIM3() {
 
 /// Takes the loop from `main` and starts its timer. `main` enters TIM3 once
 /// for this before the timer counts, so it's the only critical section the
-/// loop runs. Taking from a Cell leaves no RefCell borrow to panic.
+/// loop runs.
 fn take_control(slot: &mut Option<ControlLoop>) {
     let Some(control) = cortex_m::interrupt::free(|cs| HANDOFF.borrow(cs).take()) else {
         // There's no loop to run, so stop the interrupt.
