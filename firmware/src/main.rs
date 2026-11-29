@@ -3,7 +3,7 @@
 #![no_std]
 #![no_main]
 
-use core::cell::RefCell;
+use core::cell::Cell;
 
 use cortex_m::interrupt::Mutex;
 use embassy_stm32::gpio::{Level, Output, Speed};
@@ -20,7 +20,7 @@ use panic_halt as _;
 #[unsafe(no_mangle)]
 static LOOP_TIMING: LoopTiming = LoopTiming::new();
 
-/// What the control loop owns. The timer interrupt takes it once at start-up.
+/// What the control loop owns. TIM3 takes it once, before its first tick.
 struct ControlLoop {
     timer: Timer<'static, TIM3>,
     /// Counts of TIM3 in one period.
@@ -32,7 +32,9 @@ struct ControlLoop {
     recorder: Recorder<'static>,
 }
 
-static CONTROL_LOOP: Mutex<RefCell<Option<ControlLoop>>> = Mutex::new(RefCell::new(None));
+/// Carries the control loop from `main` to TIM3. It's empty once TIM3 has
+/// taken it.
+static HANDOFF: Mutex<Cell<Option<ControlLoop>>> = Mutex::new(Cell::new(None));
 
 #[embassy_executor::main]
 async fn main(_spawner: embassy_executor::Spawner) {
@@ -59,17 +61,16 @@ async fn main(_spawner: embassy_executor::Spawner) {
     clock.set_tick_freq(Hertz(1_000_000));
     clock.regs_gp32().arr().write_value(u32::MAX);
     clock.start();
+    // TIM3 stays stopped until its interrupt holds the loop, so no tick waits
+    // on the hand-off.
     timer.enable_update_interrupt(true);
-    // The NVIC line is still masked, so the first update waits for the
-    // hand-off below.
-    timer.start();
 
     let recorder = LOOP_TIMING
         .recorder()
         .expect("nothing takes the recorder before main");
 
     cortex_m::interrupt::free(|cs| {
-        CONTROL_LOOP.borrow(cs).replace(Some(ControlLoop {
+        HANDOFF.borrow(cs).set(Some(ControlLoop {
             timer,
             period,
             clock,
@@ -86,11 +87,13 @@ async fn main(_spawner: embassy_executor::Spawner) {
     interrupt::TIM2.set_priority(Priority::P1);
     interrupt::TIM3.set_priority(Priority::P0);
     #[expect(unsafe_code, reason = "unmasking can break a critical section")]
-    // SAFETY: called outside any critical section, and CONTROL_LOOP is
-    // already Some.
+    // SAFETY: called outside any critical section, and HANDOFF is already
+    // Some.
     unsafe {
         interrupt::TIM3.enable();
     }
+    // Enter TIM3 once now, to take the loop and start its timer.
+    interrupt::TIM3.pend();
 
     // From here the interrupt runs the loop, and the executor sleeps until
     // other tasks have work.
@@ -99,36 +102,50 @@ async fn main(_spawner: embassy_executor::Spawner) {
 /// One tick of the control loop.
 #[cortex_m_rt::interrupt]
 fn TIM3() {
-    cortex_m::interrupt::free(|cs| {
-        let mut control = CONTROL_LOOP.borrow(cs).borrow_mut();
-        let Some(control) = control.as_mut() else {
-            // Nothing can clear the update flag, so stop the interrupt
-            // re-entering forever.
-            interrupt::TIM3.disable();
+    // Only this handler can name it, so each tick gets it without a lock.
+    static mut CONTROL: Option<ControlLoop> = None;
+
+    let control = match CONTROL {
+        Some(control) => control,
+        None => {
+            take_control(CONTROL);
             return;
-        };
-        let regs = control.timer.regs_core();
-
-        // How far the timer has counted since its update event: the time this
-        // tick waited to start.
-        let latency = u32::from(regs.cnt().read().cnt());
-        // TIM3's count wraps each period, but TIM5's runs on, so it shows a
-        // tick that started more than a period late.
-        let start_us = control.clock.regs_gp32().cnt().read();
-        control.timer.clear_update_interrupt();
-
-        // The work of the loop goes here. For now it blinks the LED at 1 Hz.
-        if control.recorder.ticks().is_multiple_of(LOOP_HZ / 2) {
-            control.led.toggle();
         }
+    };
+    let regs = control.timer.regs_core();
 
-        // If the timer has overflowed again, this tick missed its deadline.
-        let overran = regs.sr().read().uif();
-        control.recorder.record(Tick {
-            start_us,
-            latency,
-            period: control.period,
-            overran,
-        });
+    // How far the timer has counted since its update event: the time this
+    // tick waited to start.
+    let latency = u32::from(regs.cnt().read().cnt());
+    // TIM3's count wraps each period, but TIM5's runs on, so it shows a tick
+    // that started more than a period late.
+    let start_us = control.clock.regs_gp32().cnt().read();
+    control.timer.clear_update_interrupt();
+
+    // The work of the loop goes here. For now it blinks the LED at 1 Hz.
+    if control.recorder.ticks().is_multiple_of(LOOP_HZ / 2) {
+        control.led.toggle();
+    }
+
+    // If the timer has overflowed again, this tick missed its deadline.
+    let overran = regs.sr().read().uif();
+    control.recorder.record(Tick {
+        start_us,
+        latency,
+        period: control.period,
+        overran,
     });
+}
+
+/// Takes the loop from main and starts its timer. main enters TIM3 once for
+/// this before the timer counts, so it's the only critical section the loop
+/// enters, and Cell::take can't panic.
+fn take_control(slot: &mut Option<ControlLoop>) {
+    let Some(control) = cortex_m::interrupt::free(|cs| HANDOFF.borrow(cs).take()) else {
+        // There's no loop to run, so stop the interrupt.
+        interrupt::TIM3.disable();
+        return;
+    };
+    control.timer.start();
+    *slot = Some(control);
 }
