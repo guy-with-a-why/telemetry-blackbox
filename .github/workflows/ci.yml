@@ -121,17 +121,10 @@ jobs:
             firmware
       - run: just test
       - run: just coverage
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage
-          path: target/coverage/coverage.json
-          if-no-files-found: error
 
   docs:
     name: build the docs site
     needs: [changes, test]
-    # issue edits, the nightly run and pull requests that skip the tests reuse
-    # the live badge
     if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.test.result) }}
     runs-on: ubuntu-latest
     permissions:
@@ -150,20 +143,6 @@ jobs:
       - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
           install_args: just mdbook node
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.test.result == 'success'
-        with:
-          name: coverage
-          path: target/coverage
-      - name: Reuse the published coverage badge
-        if: needs.test.result == 'skipped'
-        run: |
-          mkdir -p target/coverage
-          if curl -fsSL https://guy-with-a-why.github.io/telemetry-blackbox/coverage.json -o "$RUNNER_TEMP/coverage.json"; then
-            mv "$RUNNER_TEMP/coverage.json" target/coverage/coverage.json
-          else
-            echo "::warning::There's no published coverage badge to reuse."
-          fi
       - run: just docs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -185,7 +164,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
-          install_args: just uv node
+          install_args: just node
       - run: just test-scripts
 
   deploy:
