@@ -121,7 +121,10 @@ fn TIM3() {
     // TIM3's count wraps each period, but TIM5's runs on, so it shows a tick
     // that started more than a period late.
     let start_us = control.clock.regs_gp32().cnt().read();
-    control.timer.clear_update_interrupt();
+    // An entry with no update event, such as a second pend, isn't a tick.
+    if !control.timer.clear_update_interrupt() {
+        return;
+    }
 
     // The work of the loop goes here. For now it blinks the LED at 1 Hz.
     if control.recorder.ticks().is_multiple_of(LOOP_HZ / 2) {
