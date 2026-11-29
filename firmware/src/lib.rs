@@ -262,7 +262,7 @@ mod tests {
         let timing = LoopTiming::new();
         let mut recorder = timing.recorder().unwrap();
         recorder.record(tick(1_000, 0, false));
-        // An entry with no update event can release a microsecond early.
+        // Should a release ever land before the last, the rounding wraps.
         recorder.record(tick(999, 0, false));
         assert_eq!(timing.snapshot().missed, 0);
     }
