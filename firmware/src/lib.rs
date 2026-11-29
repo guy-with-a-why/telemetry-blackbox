@@ -2,7 +2,8 @@
 
 #![no_std]
 
-use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use core::num::NonZeroU32;
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 /// The control loop runs at this rate.
 pub const LOOP_HZ: u32 = 1_000;
@@ -19,30 +20,32 @@ pub struct Tick {
     /// How far the loop's timer had counted since the update event that
     /// released this tick.
     pub latency: u32,
-    /// Counts of the loop's timer in one period.
-    pub period: u32,
+    /// Counts of the loop's timer in one period. It can't be zero, so
+    /// recording a tick can't panic.
+    pub period: NonZeroU32,
     /// Whether the next update event came before the tick's work finished.
     pub overran: bool,
 }
 
 /// How well the control loop keeps its deadline.
 ///
-/// The timer interrupt is the only writer, so plain loads and stores are
-/// enough, and a lower-priority reader never blocks it. Latency and jitter
-/// are in counts of the loop's timer. The fields stay in this order, so a
-/// debugger or Renode can read them at fixed offsets.
+/// Only the [`Recorder`] writes these counters, and [`LoopTiming::recorder`]
+/// hands out one. Everyone else reads them with plain loads, so a
+/// lower-priority reader never blocks the timer interrupt. Latency and jitter
+/// are in counts of the loop's timer. The counters stay first and in this
+/// order, so a debugger or Renode can read them at fixed offsets.
 #[repr(C)]
 pub struct LoopTiming {
     ticks: AtomicU32,
     overruns: AtomicU32,
     missed: AtomicU32,
     max_jitter: AtomicU32,
-    last_latency: AtomicU32,
-    last_release_us: AtomicU32,
+    /// Whether the recorder has been handed out.
+    taken: AtomicBool,
 }
 
 /// A copy of the counters, taken outside the interrupt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Snapshot {
     /// Ticks the loop has run.
     pub ticks: u32,
@@ -63,42 +66,21 @@ impl LoopTiming {
             overruns: AtomicU32::new(0),
             missed: AtomicU32::new(0),
             max_jitter: AtomicU32::new(0),
-            last_latency: AtomicU32::new(0),
-            last_release_us: AtomicU32::new(0),
+            taken: AtomicBool::new(false),
         }
     }
 
-    /// Records one tick and returns how many ticks have run, this one
-    /// included.
-    pub fn record(&self, tick: Tick) -> u32 {
-        // When the update event fired. The timer's count wraps each period,
-        // but the free-running clock doesn't, so whole periods between two
-        // releases show any update events that merged into one.
-        let latency_us = u64::from(tick.latency) * u64::from(PERIOD_US) / u64::from(tick.period);
-        let release_us = tick.start_us.wrapping_sub(latency_us as u32);
-
-        let ticks = self.ticks.load(Relaxed);
-        if ticks > 0 {
-            let elapsed = release_us.wrapping_sub(self.last_release_us.load(Relaxed));
-            let periods = (elapsed + PERIOD_US / 2) / PERIOD_US;
-            if periods > 1 {
-                add(&self.missed, periods - 1);
-            } else {
-                let jitter = tick.latency.abs_diff(self.last_latency.load(Relaxed));
-                if jitter > self.max_jitter.load(Relaxed) {
-                    self.max_jitter.store(jitter, Relaxed);
-                }
-            }
+    /// Hands out the only writer. Every call after the first returns `None`.
+    pub fn recorder(&self) -> Option<Recorder<'_>> {
+        if self.taken.swap(true, Relaxed) {
+            return None;
         }
-        self.last_latency.store(tick.latency, Relaxed);
-        self.last_release_us.store(release_us, Relaxed);
-
-        if tick.overran {
-            add(&self.overruns, 1);
-        }
-        let ticks = ticks.wrapping_add(1);
-        self.ticks.store(ticks, Relaxed);
-        ticks
+        Some(Recorder {
+            timing: self,
+            counts: Snapshot::default(),
+            last_latency: 0,
+            last_release_us: 0,
+        })
     }
 
     /// Ticks the loop has run, in one load.
@@ -116,14 +98,64 @@ impl LoopTiming {
     }
 }
 
-/// Adds to a counter that only one context writes.
-fn add(counter: &AtomicU32, n: u32) {
-    counter.store(counter.load(Relaxed).wrapping_add(n), Relaxed);
-}
-
 impl Default for LoopTiming {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// The one writer of a [`LoopTiming`]. It keeps its own copy of the counters
+/// and the state between ticks, so it never reads back what it published.
+pub struct Recorder<'a> {
+    timing: &'a LoopTiming,
+    counts: Snapshot,
+    last_latency: u32,
+    last_release_us: u32,
+}
+
+impl Recorder<'_> {
+    /// Records one tick and returns how many ticks have run, this one
+    /// included.
+    pub fn record(&mut self, tick: Tick) -> u32 {
+        // When the update event fired. The timer's count wraps each period,
+        // but the free-running clock doesn't, so whole periods between two
+        // releases show any update events that merged into one.
+        let latency_us =
+            u64::from(tick.latency) * u64::from(PERIOD_US) / u64::from(tick.period.get());
+        let release_us = tick.start_us.wrapping_sub(latency_us as u32);
+
+        let counts = &mut self.counts;
+        if counts.ticks > 0 {
+            let elapsed = release_us.wrapping_sub(self.last_release_us);
+            // A release before the last one wraps elapsed, so the rounding
+            // wraps too rather than overflow.
+            let periods = elapsed.wrapping_add(PERIOD_US / 2) / PERIOD_US;
+            if periods > 1 {
+                counts.missed = counts.missed.wrapping_add(periods - 1);
+            } else {
+                let jitter = tick.latency.abs_diff(self.last_latency);
+                counts.max_jitter = counts.max_jitter.max(jitter);
+            }
+        }
+        self.last_latency = tick.latency;
+        self.last_release_us = release_us;
+
+        if tick.overran {
+            counts.overruns = counts.overruns.wrapping_add(1);
+        }
+        counts.ticks = counts.ticks.wrapping_add(1);
+
+        let timing = self.timing;
+        timing.overruns.store(counts.overruns, Relaxed);
+        timing.missed.store(counts.missed, Relaxed);
+        timing.max_jitter.store(counts.max_jitter, Relaxed);
+        timing.ticks.store(counts.ticks, Relaxed);
+        counts.ticks
+    }
+
+    /// Ticks the loop has run, without touching the shared counters.
+    pub fn ticks(&self) -> u32 {
+        self.counts.ticks
     }
 }
 
@@ -132,7 +164,7 @@ mod tests {
     use super::*;
 
     /// At 16 MHz one period is 16,000 counts, and 16 counts are 1 µs.
-    const PERIOD: u32 = 16_000;
+    const PERIOD: NonZeroU32 = NonZeroU32::new(16_000).unwrap();
 
     fn tick(start_us: u32, latency: u32, overran: bool) -> Tick {
         Tick {
@@ -146,23 +178,35 @@ mod tests {
     #[test]
     fn counts_ticks() {
         let timing = LoopTiming::new();
-        assert_eq!(timing.record(tick(0, 4, false)), 1);
-        assert_eq!(timing.record(tick(1_000, 4, false)), 2);
+        let mut recorder = timing.recorder().unwrap();
+        assert_eq!(recorder.record(tick(0, 4, false)), 1);
+        assert_eq!(recorder.record(tick(1_000, 4, false)), 2);
         assert_eq!(timing.ticks(), 2);
+        assert_eq!(recorder.ticks(), 2);
+    }
+
+    #[test]
+    fn hands_out_one_recorder() {
+        let timing = LoopTiming::new();
+        let recorder = timing.recorder();
+        assert!(recorder.is_some());
+        assert!(timing.recorder().is_none());
     }
 
     #[test]
     fn first_tick_has_no_jitter() {
         let timing = LoopTiming::new();
-        timing.record(tick(0, 40, false));
+        let mut recorder = timing.recorder().unwrap();
+        recorder.record(tick(0, 40, false));
         assert_eq!(timing.snapshot().max_jitter, 0);
     }
 
     #[test]
     fn keeps_the_worst_jitter_either_way() {
         let timing = LoopTiming::new();
+        let mut recorder = timing.recorder().unwrap();
         for (n, latency) in [10, 13, 9, 11].into_iter().enumerate() {
-            timing.record(tick(n as u32 * 1_000, latency, false));
+            recorder.record(tick(n as u32 * 1_000, latency, false));
         }
         // 13 to 9 is the largest step, and it's a step down.
         assert_eq!(timing.snapshot().max_jitter, 4);
@@ -171,11 +215,12 @@ mod tests {
     #[test]
     fn counts_overruns() {
         let timing = LoopTiming::new();
-        timing.record(tick(0, 4, false));
-        timing.record(tick(1_000, 4, true));
+        let mut recorder = timing.recorder().unwrap();
+        recorder.record(tick(0, 4, false));
+        recorder.record(tick(1_000, 4, true));
         // The overrun made this tick start 0.5 ms late, but no update event
         // was lost.
-        timing.record(tick(2_500, 8_000, true));
+        recorder.record(tick(2_500, 8_000, true));
         assert_eq!(
             timing.snapshot(),
             Snapshot {
@@ -190,10 +235,11 @@ mod tests {
     #[test]
     fn counts_update_events_a_long_tick_swallowed() {
         let timing = LoopTiming::new();
-        timing.record(tick(0, 4, true));
+        let mut recorder = timing.recorder().unwrap();
+        recorder.record(tick(0, 4, true));
         // The first tick ran 3.25 ms, so the updates at 1 ms and 2 ms merged
         // and the next tick starts 0.25 ms after the one at 3 ms.
-        timing.record(tick(3_250, 4_000, false));
+        recorder.record(tick(3_250, 4_000, false));
         let snapshot = timing.snapshot();
         assert_eq!((snapshot.overruns, snapshot.missed), (1, 2));
         // A lost tick says nothing about jitter.
@@ -203,18 +249,30 @@ mod tests {
     #[test]
     fn sees_a_tick_released_a_whole_period_late() {
         let timing = LoopTiming::new();
-        timing.record(tick(0, 4, false));
+        let mut recorder = timing.recorder().unwrap();
+        recorder.record(tick(0, 4, false));
         // Masked for 1.2 ms, the tick starts after its timer wrapped, so its
         // latency looks small. Only the free-running clock shows the gap.
-        timing.record(tick(2_200, 3_200, false));
+        recorder.record(tick(2_200, 3_200, false));
         assert_eq!(timing.snapshot().missed, 1);
+    }
+
+    #[test]
+    fn copes_with_a_release_before_the_last() {
+        let timing = LoopTiming::new();
+        let mut recorder = timing.recorder().unwrap();
+        recorder.record(tick(1_000, 0, false));
+        // Should a release ever land before the last, the rounding wraps.
+        recorder.record(tick(999, 0, false));
+        assert_eq!(timing.snapshot().missed, 0);
     }
 
     #[test]
     fn copes_with_the_clock_wrapping() {
         let timing = LoopTiming::new();
-        timing.record(tick(u32::MAX - 499, 0, false));
-        timing.record(tick(500, 0, false));
+        let mut recorder = timing.recorder().unwrap();
+        recorder.record(tick(u32::MAX - 499, 0, false));
+        recorder.record(tick(500, 0, false));
         assert_eq!(timing.snapshot().missed, 0);
     }
 }
