@@ -18,3 +18,4 @@ A flight recorder has two halves. The [flight log](../flight-log.md) is the data
 | 26 Nov 2026 | [Inner loop: a deadline every millisecond](2026-11-26-inner-loop.md) |
 | 27 Nov 2026 | [Weight and balance: what sits where on the F407](2026-11-27-weight-and-balance.md) |
 | 28 Nov 2026 | [Walkaround: a defensive review before the firmware grows](2026-11-28-walkaround.md) |
+| 29 Nov 2026 | [You have control: one owner for the loop](2026-11-29-you-have-control.md) |

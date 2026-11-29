@@ -1,0 +1,165 @@
+# You have control: one owner for the loop
+
+*29 November 2026*
+
+## Actual firmware
+
+Right. Here we go. Now we're writing some actual firmware.
+
+Until now the loop blinked an LED and timed itself.
+[#202](https://github.com/guy-with-a-why/telemetry-blackbox/issues/202) gives
+the loop's state one owner, and it's the first change where I read the machine
+code to check the Rust did what I meant. The work is in
+[#210](https://github.com/guy-with-a-why/telemetry-blackbox/pull/210).
+
+I'm interested in this part of the firmware because everything after it copies
+its shape. [#5](https://github.com/guy-with-a-why/telemetry-blackbox/issues/5)'s
+attitude estimate will be written by TIM3 and read by
+[#6](https://github.com/guy-with-a-why/telemetry-blackbox/issues/6)'s MAVLink
+task, exactly like the timing counters today. Whatever pattern the counters
+use, the attitude inherits.
+
+That pattern had two faults. `LoopTiming::record` took `&self` on a shared
+static, so a second writer would compile and quietly lose counts. And every
+tick borrowed a `RefCell` inside a critical section, which kept a panic in a
+path with a 1 ms deadline. The stack drill in
+[#198](https://github.com/guy-with-a-why/telemetry-blackbox/pull/198) died
+through that panic.
+
+## Taking it apart
+
+Check this out. The Rust toolchain ships `llvm-objdump` under
+`~/.rustup/toolchains/<toolchain>/lib/rustlib/<host>/bin/`, so reading the
+interrupt handler is one command on the release build:
+
+```bash
+llvm-objdump -d --no-show-raw-insn -C --disassemble-symbols=TIM3 \
+  firmware/target/thumbv7em-none-eabihf/release/firmware
+```
+
+This is the top of TIM3 on `main`, before the change:
+
+```text
+ 80001ec:  mrs    lr, primask
+ 80001f0:  cpsid  i
+ 80001f2:  movt   r1, #0x2000
+ 80001f6:  ldr    r0, [r1, #0x4]
+ 80001f8:  cmp    r0, #0x0
+ 80001fa:  bne    0x80002e8 <TIM3+0x108>
+```
+
+`cpsid i` masks every interrupt, which is the critical section. The next three
+instructions load the `RefCell`'s borrow flag, and a non-zero flag branches to
+`core::cell::panic_already_borrowed`. That runs 1,000 times a second, before
+the tick does any work. Piping the listing through `grep -E 'cpsid|bl\s'` gives
+the short version: one `cpsid` and one call to a panic.
+
+## What it showed
+
+The first version took the state from `main` on the first tick. Renode then
+showed a worst jitter of 187 ns against 125 ns on `main`, three runs each. The
+extra count was already there after 55 ticks, and a throwaway build that skipped
+the first tick's comparison gave 125 ns again. Tick 1 was doing the hand-off
+before it read the timer.
+
+So the hand-off moved out of the ticks altogether. `main` now leaves TIM3
+stopped, unmasks it and pends it once. That entry takes the loop and starts the
+timer itself, so control passes once and is accepted before a single tick
+counts. Nothing else can get in first, because embassy's
+`generate_update_event` sets `URS` and the reload it forces raises no update
+flag.
+
+With the `RefCell` gone, the grep still found a call to
+`panic_already_borrowed`. Link-time optimisation had folded two identical panic
+stubs into one, and the other was the divide-by-zero check on the timer period.
+The name on the call was the one thing in the listing that wasn't true. Making
+the period a `NonZeroU32` removed the check, because the compiler knows it
+can't divide by zero.
+
+This is the same spot on the branch:
+
+```text
+ 80001f2:  ldr.w  r0, [r9, #0x40]
+ 80001f6:  cbz    r0, 0x8000250 <TIM3+0x70>
+ 80001f8:  movw   r2, #0x410
+ 80001fc:  movt   r2, #0x4000
+ 8000200:  ldr    r0, [r2]
+ 8000202:  lsls   r0, r0, #0x1f
+ 8000204:  beq.w  0x80002fa <TIM3+0x11a>
+```
+
+The `cbz` skips to the priming entry while the loop is still empty, and every
+`cpsid` left in TIM3 sits behind it. The steady tick goes straight to
+`0x40000410`, TIM3's status register, and leaves unless the update flag is set.
+
+## Why it's this way
+
+A `RefCell` checks its borrow at run time, so the compiler has to keep the
+panic. `interrupt::free` is a critical section by definition, so it has to mask
+interrupts. A `static mut` inside a cortex-m-rt `#[interrupt]` handler is
+different. The macro rewrites it into a `&mut` that only that handler can name,
+and a Cortex-M interrupt can't preempt itself, so exclusive access is proven at
+compile time. There's nothing left to check while the loop runs.
+
+Reviewing the PR turned up a gap the priming entry opened. A pend with no update
+behind it, from a stray `pend()` or a debugger, would count as a tick. This
+pends TIM3 by hand halfway through a run:
+
+```bash
+renode --console --disable-xwt -e 'include @renode/blackbox.resc; pause;
+  emulation RunFor "00:00:03"; runMacro $timing;
+  sysbus WriteDoubleWord 0xE000E200 0x20000000;
+  emulation RunFor "00:00:03"; runMacro $timing; quit'
+```
+
+`0xE000E200` is the NVIC's `ISPR0`, and bit 29 is TIM3. On `main`:
+
+```text
+ticks 3088, overruns 0, missed 0, max jitter 125 ns
+ticks 6090, overruns 0, missed 0, max jitter 884125 ns
+```
+
+On the branch:
+
+```text
+ticks 3001, overruns 0, missed 0, max jitter 125 ns
+ticks 6001, overruns 0, missed 0, max jitter 125 ns
+```
+
+One stray pend put 884 µs of jitter in the record for good. The tick now checks
+the update flag before it reads either counter, then clears it with a single
+write. Status flags on this timer clear when written 0 and ignore a 1, so
+writing `!1` clears that flag and no other.
+
+I got one figure wrong along the way. The PR first said jitter halved, 62 ns
+against 125 ns. That's one count of the 16 MHz timer, and in Renode, which runs
+a flat 100 MIPS with no bus timing, one count moves with code layout. The PR
+now says jitter stays within a count. I compare against `main` across two
+`RunFor` calls now, which also showed the first figure of each run carries
+Renode's start-up offset.
+
+## What it means for the firmware
+
+State that a handler owns lives in that handler, where the compiler checks it.
+Shared state gets one writer, handed out once in the way `Peripherals::take()`
+works, and readers get plain loads. A value that can't be zero goes in a type
+that says so, which removes the check instead of keeping a panic. And any change
+that touches the tick gets the same disassembly and the same grep before it
+merges.
+
+## What's next
+
+[#6](https://github.com/guy-with-a-why/telemetry-blackbox/issues/6) is the first
+reader. A lower-priority task will frame `LOOP_TIMING` as MAVLink and send it
+over the UART with DMA. `snapshot()` reads the four counters one at a time, and
+TIM3 can land between those loads, so one frame could carry two ticks' figures.
+The recorder already stores `ticks` last, which makes it a sequence number. The
+task can read `ticks`, then the rest, then `ticks` again, and retry if it moved.
+That costs a load and a compare, and it can't hold TIM3 up.
+
+The other half is priority. Every NVIC priority resets to 0, the loop's own
+level. DMA already sits a level down, and the USART's interrupt has to join it.
+[#213](https://github.com/guy-with-a-why/telemetry-blackbox/issues/213) adds a
+start-up check that nothing else runs at P0. The biggest risk is the UART
+budget, four messages at 100 Hz against the baud rate, and I'll write that sum
+down before any framing code.
