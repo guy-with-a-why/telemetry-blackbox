@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/guy-with-a-why/telemetry-blackbox/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI status on main" src="https://img.shields.io/github/actions/workflow/status/guy-with-a-why/telemetry-blackbox/ci.yml?branch=main&event=push&label=CI"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/guy-with-a-why/telemetry-blackbox"><img alt="OpenSSF Scorecard" src="https://img.shields.io/ossf-scorecard/github.com/guy-with-a-why/telemetry-blackbox?label=OpenSSF%20Scorecard"></a>
-  <a href="https://github.com/guy-with-a-why/telemetry-blackbox/actions/workflows/ci.yml?query=branch%3Amain"><img alt="Line coverage across Rust and Python" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fguy-with-a-why.github.io%2Ftelemetry-blackbox%2Fcoverage.json"></a>
+  <a href="https://app.codecov.io/gh/guy-with-a-why/telemetry-blackbox"><img alt="Line coverage on Codecov" src="https://codecov.io/gh/guy-with-a-why/telemetry-blackbox/graph/badge.svg"></a>
   <a href="https://github.com/guy-with-a-why/telemetry-blackbox/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/guy-with-a-why/telemetry-blackbox?label=release"></a>
 </p>
 

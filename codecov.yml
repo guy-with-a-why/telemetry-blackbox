@@ -1,0 +1,24 @@
+# Coverage is information, not a gate, so Codecov's checks never fail a pull
+# request.
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+
+comment:
+  layout: "condensed_header, components, condensed_files, condensed_footer"
+
+component_management:
+  individual_components:
+    - component_id: gateway
+      paths: [gateway/**]
+    - component_id: pipeline
+      paths: [pipeline/**]
+    - component_id: firmware
+      paths: [firmware/**]
+    - component_id: bbcheck
+      paths: [tools/bbcheck/**]

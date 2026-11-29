@@ -107,6 +107,9 @@ jobs:
       github.event_name != 'issues' && github.event_name != 'schedule' &&
       (needs.changes.outputs.rust == 'true' || needs.changes.outputs.python == 'true')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Codecov takes an OIDC token, so there's no secret to store
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,6 +124,13 @@ jobs:
             firmware
       - run: just test
       - run: just coverage
+      # forks get no OIDC token, so only a push to main fails on a bad upload
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          files: target/coverage/rust.lcov,target/coverage/firmware.lcov,target/coverage/python.lcov
+          disable_search: true
+          fail_ci_if_error: ${{ github.event_name == 'push' }}
 
   docs:
     name: build the docs site
