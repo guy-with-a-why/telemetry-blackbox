@@ -133,6 +133,9 @@ This is the same spot on the branch:
 The `cbz` skips to the priming entry while the loop is still empty, and every
 `cpsid` left in TIM3 sits behind it. The steady tick goes straight to
 `0x40000410`, TIM3's status register, and leaves unless the update flag is set.
+On the branch the grep finds four `cpsid` and one `bl`, all behind the `cbz`.
+They're the take from `HANDOFF` and the drop code for whatever `CONTROL` held
+before, which the compiler can't prove was empty.
 
 ## Why it's this way
 
