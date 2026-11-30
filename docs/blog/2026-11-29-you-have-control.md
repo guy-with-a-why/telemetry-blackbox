@@ -203,12 +203,13 @@ against 125 ns. That's one count of the 16 MHz timer, and in Renode, which runs
 a flat 100 MIPS with no bus timing, one count moves with code layout. The PR
 now says jitter stays within a count.
 
-The comparison with `main` now runs the same way every time. I build `main` in
+The comparison with `main` now runs the same way every time. I build the commit
+before [#210](https://github.com/guy-with-a-why/telemetry-blackbox/pull/210) in
 a second worktree, so both images sit side by side and neither build
 overwrites the other:
 
 ```bash
-git worktree add --detach /tmp/baseline origin/main
+git worktree add --detach /tmp/baseline 40d4cf0^
 (cd /tmp/baseline/firmware && cargo build --release)
 ```
 
