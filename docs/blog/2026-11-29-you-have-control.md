@@ -82,6 +82,8 @@ can't divide by zero.
 This is the same spot on the branch:
 
 ```text
+ 80001ea:  movw   r9, #0x48
+ 80001ee:  movt   r9, #0x2000
  80001f2:  ldr.w  r0, [r9, #0x40]
  80001f6:  cbz    r0, 0x8000250 <TIM3+0x70>
  80001f8:  movw   r2, #0x410
@@ -100,9 +102,28 @@ The `cbz` skips to the priming entry while the loop is still empty, and every
 A `RefCell` checks its borrow at run time, so the compiler has to keep the
 panic. `interrupt::free` is a critical section by definition, so it has to mask
 interrupts. A `static mut` inside a cortex-m-rt `#[interrupt]` handler is
-different. The macro rewrites it into a `&mut` that only that handler can name,
-and a Cortex-M interrupt can't preempt itself, so exclusive access is proven at
-compile time. There's nothing left to check while the loop runs.
+different, and both halves of that matter.
+
+`static` gives the loop storage for the whole run, at a fixed address in RAM. A
+plain local would live on the stack and be gone when the tick returns. Declaring
+it inside the handler scopes its name to that function, so nothing else in the
+firmware can name it. A `static` at module level would keep the loop just as
+well, but any code in the crate could reach it. `llvm-nm` shows where it
+landed:
+
+```bash
+llvm-nm -C firmware/target/thumbv7em-none-eabihf/release/firmware | grep CONTROL
+```
+
+```text
+20000088 b firmware::__cortex_m_rt_TIM3_trampoline::CONTROL
+```
+
+The lower-case `b` marks a local symbol in `.bss`, RAM that start-up zeroes.
+`0x20000088` is `r9` plus `0x40`, the word the branch's listing checks first.
+The macro hands the handler's body a `&mut` to it, and a Cortex-M interrupt
+can't preempt itself, so exclusive access is proven at compile time. There's
+nothing left to check while the loop runs.
 
 Reviewing the PR turned up a gap the priming entry opened. A pend with no update
 behind it, from a stray `pend()` or a debugger, would count as a tick. This
