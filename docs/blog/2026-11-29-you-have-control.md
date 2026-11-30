@@ -17,7 +17,7 @@ its shape. [#5](https://github.com/guy-with-a-why/telemetry-blackbox/issues/5)'s
 attitude estimate will be written by TIM3, the hardware timer whose interrupt
 runs the loop every millisecond, and read by
 [#6](https://github.com/guy-with-a-why/telemetry-blackbox/issues/6)'s MAVLink
-task, exactly like the timing counters today. Whatever pattern the counters
+task, like the timing counters today. Whatever pattern the counters
 use, the attitude inherits.
 
 That pattern had two faults. `LoopTiming::record` took `&self` on a shared
@@ -52,11 +52,11 @@ llvm-objdump -d --no-show-raw-insn -C --disassemble-symbols=TIM3 \
   firmware/target/thumbv7em-none-eabihf/release/firmware
 ```
 
-`--disassemble-symbols=TIM3` keeps the listing to one function. `-C` demangles
-Rust's symbol names, so a call reads `core::cell::panic_already_borrowed`
-rather than its mangled form, and `--no-show-raw-insn` drops the instruction
-bytes. It also prints an `@ imm` tail on branches, which I've trimmed. This is
-the top of TIM3 on `main`, before the change:
+`--disassemble-symbols=TIM3` keeps the listing to one function and `-C`
+demangles Rust's names, so a call reads `core::cell::panic_already_borrowed`.
+`--no-show-raw-insn` drops the bytes. `llvm-objdump` also prints an `@ imm`
+tail on branches, which I've trimmed. This is the top of TIM3 on `main`, before
+the change:
 
 ```text
  80001e8:  movw   r1, #0x48
@@ -113,21 +113,19 @@ renode --console --disable-xwt -e '$bin = @/tmp/baseline/firmware/target/thumbv7
   emulation RunFor "00:00:03"; runMacro $timing; quit'
 ```
 
-Inside `RunFor`, Renode counts virtual time, so 3 s is 3 s on every run. It also
-runs for a moment before `pause` takes hold, and that moment varies, which is
-why the first readings below differ between builds. So I read
-the counters twice and compare the difference. Each `RunFor` of 3 s adds
-exactly 3,000 ticks on both builds, and anything that moves by one count of
+Renode runs for a moment before `pause` takes hold, and that moment varies, so
+the first reading differs between runs. I take the difference between two
+readings. Each 3 s `RunFor` adds exactly 3,000 ticks, and a one-count move in
 jitter is layout noise.
 
 ## What it showed
 
 The first version took the state from the `main` function on the first tick.
-Renode then
-showed a worst jitter of 187 ns at 3 s against 125 ns on `main`, three runs
-each. One count is usually layout noise, but this one was there by tick 55
-every time, and a throwaway build that skipped the first tick's comparison gave
-125 ns again. Tick 1 was doing the hand-off before it read the timer.
+Renode then showed a worst jitter of 187 ns at 3 s against 125 ns on `main`,
+three runs each. One count is usually layout noise, but this one was there by
+tick 55 every time, and a throwaway build that skipped the first tick's
+comparison gave 125 ns again. Tick 1 was doing the hand-off before it read the
+timer.
 
 So the hand-off moved out of the ticks altogether. Since
 [8518442](https://github.com/guy-with-a-why/telemetry-blackbox/pull/210/commits/8518442ce9f40b3874b7751235633bfd41792516),
@@ -187,7 +185,7 @@ renode --console --disable-xwt -e 'include @renode/blackbox.resc; pause;
 Writing a 1 to a bit marks that interrupt pending, so the core takes it as soon
 as its priority allows, as if the peripheral had raised it. A 0 leaves a bit
 alone. TIM3 is interrupt 29 on the F407, so `0x20000000` pends TIM3 and nothing
-else. TIM3's own update flag stays clear, which is exactly what a stray `pend()`
+else. TIM3's own update flag stays clear, which is what a stray `pend()`
 looks like to the handler. On `main`:
 
 ```text
@@ -204,10 +202,9 @@ ticks 6001, overruns 0, missed 0, max jitter 125 ns
 
 One stray pend added a tick the timer never fired and put 186 µs of jitter in
 the record for good. Where the pend lands sets that figure, and it can reach a
-full period. The tick now checks
-the update flag before it reads either timer's count, then clears it with a single
-write. Status flags on this timer clear when written 0 and ignore a 1, so
-writing `!1` clears that flag and no other.
+full period. The tick now checks the update flag before it reads either timer's
+count, then clears it with a single write. Status flags on this timer clear when
+written 0 and ignore a 1, so writing `!1` clears that flag and no other.
 
 I got one figure wrong along the way. The PR first said jitter halved, 62 ns
 against 125 ns. That's one count of the 16 MHz timer, and in Renode, which runs
@@ -216,10 +213,9 @@ now says jitter stays within a count.
 
 ## Why it's this way
 
-A `RefCell` checks its borrow at run time, so the compiler has to keep the
-panic. `interrupt::free` is a critical section by definition, so it has to mask
-interrupts. A `static mut` inside a cortex-m-rt `#[interrupt]` handler is
-different, and both halves of that matter.
+A `RefCell` keeps a run-time borrow check and `interrupt::free` has to mask
+interrupts. A `static mut` inside a cortex-m-rt `#[interrupt]` handler needs
+neither.
 
 `static` gives the loop storage for the whole run, at a fixed address in RAM. A
 plain local would live on the stack and be gone when the tick returns. Declaring
@@ -249,8 +245,8 @@ runs.
 State that a handler owns lives in that handler, where the compiler checks it.
 Shared state gets one writer, handed out once in the way `Peripherals::take()`
 works, and readers get plain loads. A value that can't be zero goes in a type
-that says so, which removes the check instead of keeping a panic. And any change
-that touches the tick gets the same grep and read-back before it merges.
+that says so, which drops the check. Any change that touches the tick gets the
+grep and read-back before it merges.
 
 ## What's next
 
