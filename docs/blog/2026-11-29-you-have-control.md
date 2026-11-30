@@ -90,6 +90,33 @@ branch the steady tick never takes costs nothing. A hit on the straight path
 runs every millisecond. The source can't settle this, because the compiler
 adds and folds code after it.
 
+The comparison with `main` now runs the same way every time. I build the commit
+before [#210](https://github.com/guy-with-a-why/telemetry-blackbox/pull/210) in
+a second worktree, so both images sit side by side and neither build
+overwrites the other:
+
+```bash
+git worktree add --detach /tmp/baseline 40d4cf0^
+(cd /tmp/baseline/firmware && cargo build --release)
+```
+
+Then the same Renode script flies each image. `blackbox.resc` takes another ELF
+through `$bin`, set before the include:
+
+```bash
+renode --console --disable-xwt -e '$bin = @/tmp/baseline/firmware/target/thumbv7em-none-eabihf/release/firmware;
+  include @renode/blackbox.resc; pause;
+  emulation RunFor "00:00:03"; runMacro $timing;
+  emulation RunFor "00:00:03"; runMacro $timing; quit'
+```
+
+Inside `RunFor`, Renode counts virtual time, so 3 s is 3 s on every run. It also
+runs for a moment before `pause` takes hold, and that moment varies, which is
+why the first readings below differ between builds. So I read
+the counters twice and compare the difference. Each `RunFor` of 3 s adds
+exactly 3,000 ticks on both builds, and anything that moves by one count of
+jitter is layout noise.
+
 ## What it showed
 
 The first version took the state from `main` on the first tick. Renode then
@@ -137,35 +164,6 @@ On the branch the grep finds four `cpsid` and one `bl`, all behind the `cbz`.
 They're the take from `HANDOFF` and the drop code for whatever `CONTROL` held
 before, which the compiler can't prove was empty.
 
-## Why it's this way
-
-A `RefCell` checks its borrow at run time, so the compiler has to keep the
-panic. `interrupt::free` is a critical section by definition, so it has to mask
-interrupts. A `static mut` inside a cortex-m-rt `#[interrupt]` handler is
-different, and both halves of that matter.
-
-`static` gives the loop storage for the whole run, at a fixed address in RAM. A
-plain local would live on the stack and be gone when the tick returns. Declaring
-it inside the handler scopes its name to that function, so nothing else in the
-firmware can name it. A `static` at module level would keep the loop just as
-well, but any code in the crate could reach it. `llvm-nm` shows where it
-landed:
-
-```bash
-llvm-nm -C firmware/target/thumbv7em-none-eabihf/release/firmware | grep CONTROL
-```
-
-```text
-20000088 b firmware::__cortex_m_rt_TIM3_trampoline::CONTROL
-```
-
-The lower-case `b` marks a local symbol in `.bss`, RAM that start-up zeroes.
-`0x20000088` is `r9` plus `0x40`, the word the branch's listing checks first.
-The macro hands the handler's body a `&mut` to it. The compiler makes sure
-nothing else can name it, and a Cortex-M interrupt can't preempt itself, so
-that `&mut` never needs a lock. There's nothing left to check while the loop
-runs.
-
 Reviewing the PR turned up a gap that was already on `main`, which counted
 every entry to TIM3 as a tick. A pend with no update behind it, from a stray
 `pend()` or a debugger, counted too. The priming entry made the gap plain,
@@ -210,32 +208,34 @@ against 125 ns. That's one count of the 16 MHz timer, and in Renode, which runs
 a flat 100 MIPS with no bus timing, one count moves with code layout. The PR
 now says jitter stays within a count.
 
-The comparison with `main` now runs the same way every time. I build the commit
-before [#210](https://github.com/guy-with-a-why/telemetry-blackbox/pull/210) in
-a second worktree, so both images sit side by side and neither build
-overwrites the other:
+## Why it's this way
+
+A `RefCell` checks its borrow at run time, so the compiler has to keep the
+panic. `interrupt::free` is a critical section by definition, so it has to mask
+interrupts. A `static mut` inside a cortex-m-rt `#[interrupt]` handler is
+different, and both halves of that matter.
+
+`static` gives the loop storage for the whole run, at a fixed address in RAM. A
+plain local would live on the stack and be gone when the tick returns. Declaring
+it inside the handler scopes its name to that function, so nothing else in the
+firmware can name it. A `static` at module level would keep the loop just as
+well, but any code in the crate could reach it. `llvm-nm` shows where it
+landed:
 
 ```bash
-git worktree add --detach /tmp/baseline 40d4cf0^
-(cd /tmp/baseline/firmware && cargo build --release)
+llvm-nm -C firmware/target/thumbv7em-none-eabihf/release/firmware | grep CONTROL
 ```
 
-Then the same Renode script flies each image. `blackbox.resc` takes another ELF
-through `$bin`, set before the include:
-
-```bash
-renode --console --disable-xwt -e '$bin = @/tmp/baseline/firmware/target/thumbv7em-none-eabihf/release/firmware;
-  include @renode/blackbox.resc; pause;
-  emulation RunFor "00:00:03"; runMacro $timing;
-  emulation RunFor "00:00:03"; runMacro $timing; quit'
+```text
+20000088 b firmware::__cortex_m_rt_TIM3_trampoline::CONTROL
 ```
 
-Inside `RunFor`, Renode counts virtual time, so 3 s is 3 s on every run. It also
-runs for a moment before `pause` takes hold, and that moment varies, which is
-why `main`'s first reading above was 3,057 and the branch's 3,001. So I read
-the counters twice and compare the difference. Each `RunFor` of 3 s adds
-exactly 3,000 ticks on both builds, and anything that moves by one count of
-jitter is layout noise.
+The lower-case `b` marks a local symbol in `.bss`, RAM that start-up zeroes.
+`0x20000088` is `r9` plus `0x40`, the word the branch's listing checks first.
+The macro hands the handler's body a `&mut` to it. The compiler makes sure
+nothing else can name it, and a Cortex-M interrupt can't preempt itself, so
+that `&mut` never needs a lock. There's nothing left to check while the loop
+runs.
 
 ## What it means for the firmware
 
