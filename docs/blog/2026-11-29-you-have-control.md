@@ -37,9 +37,14 @@ optimisation, so its listing would show code the board never runs.
 ```
 
 `llvm-objdump` comes with the toolchain, because `rust-toolchain.toml` adds
-`llvm-tools-preview`. It sits under
-`~/.rustup/toolchains/<toolchain>/lib/rustlib/<host>/bin/`. I ask it for the
-interrupt handler and nothing else:
+`llvm-tools-preview`. It isn't on `PATH`, so this puts the toolchain's tools
+there for the shell:
+
+```bash
+PATH="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin:$PATH"
+```
+
+Then I ask it for the interrupt handler and nothing else:
 
 ```bash
 llvm-objdump -d --no-show-raw-insn -C --disassemble-symbols=TIM3 \
