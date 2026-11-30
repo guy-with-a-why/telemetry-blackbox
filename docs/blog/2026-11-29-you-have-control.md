@@ -187,8 +187,8 @@ else. TIM3's own update flag stays clear, which is exactly what a stray `pend()`
 looks like to the handler. On `main`:
 
 ```text
-ticks 3088, overruns 0, missed 0, max jitter 125 ns
-ticks 6090, overruns 0, missed 0, max jitter 884125 ns
+ticks 3057, overruns 0, missed 0, max jitter 125 ns
+ticks 6058, overruns 0, missed 0, max jitter 186000 ns
 ```
 
 On the branch:
@@ -198,7 +198,9 @@ ticks 3001, overruns 0, missed 0, max jitter 125 ns
 ticks 6001, overruns 0, missed 0, max jitter 125 ns
 ```
 
-One stray pend put 884 µs of jitter in the record for good. The tick now checks
+One stray pend added a tick the timer never fired and put 186 µs of jitter in
+the record for good. Where the pend lands sets that figure, and it can reach a
+full period. The tick now checks
 the update flag before it reads either counter, then clears it with a single
 write. Status flags on this timer clear when written 0 and ignore a 1, so
 writing `!1` clears that flag and no other.
@@ -230,7 +232,7 @@ renode --console --disable-xwt -e '$bin = @/tmp/baseline/firmware/target/thumbv7
 
 Inside `RunFor`, Renode counts virtual time, so 3 s is 3 s on every run. It also
 runs for a moment before `pause` takes hold, and that moment varies, which is
-why `main`'s first reading above was 3,088 and the branch's 3,001. So I read
+why `main`'s first reading above was 3,057 and the branch's 3,001. So I read
 the counters twice and compare the difference. Each `RunFor` of 3 s adds
 exactly 3,000 ticks on both builds, and anything that moves by one count of
 jitter is layout noise.
