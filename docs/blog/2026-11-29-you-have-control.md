@@ -249,9 +249,11 @@ that touches the tick gets the same grep and read-back before it merges.
 reader. A lower-priority task will frame `LOOP_TIMING` as MAVLink and send it
 over the UART with DMA. `snapshot()` reads the four counters one at a time, and
 TIM3 can land between those loads, so one frame could carry two ticks' figures.
-The recorder already stores `ticks` last, which makes it a sequence number. The
-task can read `ticks`, then the rest, then `ticks` again, and retry if it moved.
-That costs a load and a compare, and it can't hold TIM3 up.
+Every tick bumps `ticks`, and the task can't interrupt TIM3, so `ticks` works
+as a sequence number. The task can read `ticks`, then the rest, then `ticks`
+again, with a `compiler_fence` between each so the compiler keeps that order.
+If `ticks` moved, it reads again. On one core the fence emits no instruction,
+so the check costs a load and a compare and can't hold TIM3 up.
 
 The other half is priority. Every NVIC priority resets to 0, the loop's own
 level. DMA already sits a level down, and the USART's interrupt has to join it.
