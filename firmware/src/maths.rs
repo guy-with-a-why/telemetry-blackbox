@@ -1,8 +1,9 @@
 //! Float maths for the board's single-precision FPU.
 //!
-//! Each function calls micromath through its trait, so the host tests run the
+//! Sine and cosine call micromath through its trait, so the host tests run the
 //! same maths as the board, not std's.
 
+pub use libm::{atan2f, sqrtf};
 use micromath::F32Ext;
 
 /// The largest error micromath gives for a sine or cosine.

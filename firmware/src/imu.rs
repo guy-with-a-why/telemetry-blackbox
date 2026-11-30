@@ -201,7 +201,7 @@ impl Trig {
 
 /// Turns a vector in the navigation frame into the body frame.
 #[cfg(test)]
-fn to_body(attitude: &Attitude, vector: [f32; 3]) -> [f32; 3] {
+pub(crate) fn to_body(attitude: &Attitude, vector: [f32; 3]) -> [f32; 3] {
     Trig::of(attitude).to_body(vector)
 }
 
