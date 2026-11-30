@@ -165,9 +165,33 @@ writing `!1` clears that flag and no other.
 I got one figure wrong along the way. The PR first said jitter halved, 62 ns
 against 125 ns. That's one count of the 16 MHz timer, and in Renode, which runs
 a flat 100 MIPS with no bus timing, one count moves with code layout. The PR
-now says jitter stays within a count. I compare against `main` across two
-`RunFor` calls now, which also showed the first figure of each run carries
-Renode's start-up offset.
+now says jitter stays within a count.
+
+The comparison with `main` now runs the same way every time. I build `main` in
+a second worktree, so both images sit side by side and neither build
+overwrites the other:
+
+```bash
+git worktree add --detach /tmp/baseline origin/main
+(cd /tmp/baseline/firmware && cargo build --release)
+```
+
+Then the same Renode script flies each image. `blackbox.resc` takes another ELF
+through `$bin`, set before the include:
+
+```bash
+renode --console --disable-xwt -e '$bin = @/tmp/baseline/firmware/target/thumbv7em-none-eabihf/release/firmware;
+  include @renode/blackbox.resc; pause;
+  emulation RunFor "00:00:03"; runMacro $timing;
+  emulation RunFor "00:00:03"; runMacro $timing; quit'
+```
+
+Inside `RunFor`, Renode counts virtual time, so 3 s is 3 s on every run. It also
+runs for a moment before `pause` takes hold, and that moment varies, which is
+why `main`'s first reading above was 3,088 and the branch's 3,001. So I read
+the counters twice and compare the difference. Each `RunFor` of 3 s adds
+exactly 3,000 ticks on both builds, and anything that moves by one count of
+jitter is layout noise.
 
 ## What it means for the firmware
 
