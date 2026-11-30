@@ -28,16 +28,29 @@ through that panic.
 
 ## Taking it apart
 
-Check this out. The Rust toolchain ships `llvm-objdump` under
-`~/.rustup/toolchains/<toolchain>/lib/rustlib/<host>/bin/`, so reading the
-interrupt handler is one command on the release build:
+Check this out. I take apart the release build, because that's the image
+Renode flies. A debug build keeps overflow checks and skips link-time
+optimisation, so its listing would show code the board never runs.
+
+```bash
+(cd firmware && cargo build --release)
+```
+
+`llvm-objdump` comes with the toolchain, because `rust-toolchain.toml` adds
+`llvm-tools-preview`. It sits under
+`~/.rustup/toolchains/<toolchain>/lib/rustlib/<host>/bin/`. I ask it for the
+interrupt handler and nothing else:
 
 ```bash
 llvm-objdump -d --no-show-raw-insn -C --disassemble-symbols=TIM3 \
   firmware/target/thumbv7em-none-eabihf/release/firmware
 ```
 
-This is the top of TIM3 on `main`, before the change:
+`--disassemble-symbols=TIM3` keeps the listing to one function. `-C` demangles
+Rust's symbol names, so a call reads `core::cell::panic_already_borrowed`
+rather than its mangled form, and `--no-show-raw-insn` drops the instruction
+bytes. This
+is the top of TIM3 on `main`, before the change:
 
 ```text
  80001ec:  mrs    lr, primask
@@ -51,8 +64,26 @@ This is the top of TIM3 on `main`, before the change:
 `cpsid i` masks every interrupt, which is the critical section. The next three
 instructions load the `RefCell`'s borrow flag, and a non-zero flag branches to
 `core::cell::panic_already_borrowed`. That runs 1,000 times a second, before
-the tick does any work. Piping the listing through `grep -E 'cpsid|bl\s'` gives
-the short version: one `cpsid` and one call to a panic.
+the tick does any work.
+
+TIM3 is 98 instructions on `main`, so I don't start by reading it top to
+bottom. I grep for the two things that cost a deadline. `cpsid` masks
+interrupts, and `bl` is a call, which is how a panic or drop code shows up:
+
+```bash
+llvm-objdump -d --no-show-raw-insn -C --disassemble-symbols=TIM3 \
+  firmware/target/thumbv7em-none-eabihf/release/firmware | grep -E 'cpsid|bl\s'
+```
+
+```text
+ 80001f0:  cpsid  i
+ 80002e8:  bl     0x8000c2a <core::cell::panic_already_borrowed>
+```
+
+Then I read back from each hit to the branch that guards it. A hit behind a
+branch the steady tick never takes costs nothing. A hit on the straight path
+runs every millisecond. The source can't settle this, because the compiler
+adds and folds code after it.
 
 ## What it showed
 
@@ -199,8 +230,7 @@ State that a handler owns lives in that handler, where the compiler checks it.
 Shared state gets one writer, handed out once in the way `Peripherals::take()`
 works, and readers get plain loads. A value that can't be zero goes in a type
 that says so, which removes the check instead of keeping a panic. And any change
-that touches the tick gets the same disassembly and the same grep before it
-merges.
+that touches the tick gets the same grep and read-back before it merges.
 
 ## What's next
 
