@@ -66,9 +66,10 @@ So the hand-off moved out of the ticks altogether. Since
 [8518442](https://github.com/guy-with-a-why/telemetry-blackbox/pull/210/commits/8518442ce9f40b3874b7751235633bfd41792516),
 `main` leaves TIM3 stopped, unmasks it and
 [pends it once](https://github.com/guy-with-a-why/telemetry-blackbox/blob/40d4cf00e2b2dae13febab40165c56f37e6f41aa/firmware/src/main.rs#L96-L97).
-That entry takes the loop and starts the
-timer itself, so control passes once and is accepted before a single tick
-counts. Nothing else can get in first, because embassy's
+I call that first entry the priming entry. It's a run of TIM3 that isn't a
+tick. It takes the loop from `main`, starts the timer and returns, so control
+passes once and is accepted before a single tick counts. Every entry after it
+should be a tick. Nothing else can get in first, because embassy's
 `generate_update_event` sets `URS` and the reload it forces raises no update
 flag.
 
