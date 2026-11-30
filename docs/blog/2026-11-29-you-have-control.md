@@ -162,9 +162,10 @@ The macro hands the handler's body a `&mut` to it, and a Cortex-M interrupt
 can't preempt itself, so exclusive access is proven at compile time. There's
 nothing left to check while the loop runs.
 
-Reviewing the PR turned up a gap the priming entry opened. A pend with no update
-behind it, from a stray `pend()` or a debugger, would count as a tick. This
-pends TIM3 by hand halfway through a run:
+Reviewing the PR turned up a gap that was already on `main`, which counted
+every entry to TIM3 as a tick. A pend with no update behind it, from a stray
+`pend()` or a debugger, counted too. The priming entry made the gap plain,
+because it's one on purpose. This pends TIM3 by hand halfway through a run:
 
 ```bash
 renode --console --disable-xwt -e 'include @renode/blackbox.resc; pause;
