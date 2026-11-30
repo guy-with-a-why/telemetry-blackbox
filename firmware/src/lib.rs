@@ -2,8 +2,12 @@
 
 #![no_std]
 
+#[cfg(test)]
+extern crate std;
+
 use core::num::NonZeroU32;
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Acquire, Ordering::Relaxed};
+use core::sync::atomic::{Ordering::Release, fence};
 
 pub mod filter;
 pub mod imu;
@@ -25,6 +29,96 @@ impl Attitude {
     /// Whether every angle is a number, not infinite or NaN.
     pub fn is_finite(&self) -> bool {
         self.roll.is_finite() && self.pitch.is_finite() && self.yaw.is_finite()
+    }
+}
+
+/// The latest attitude, for telemetry to read.
+///
+/// Only the [`AttitudeWriter`] that [`SharedAttitude::writer`] hands out
+/// writes it. A count around each write lets a reader the writer interrupted
+/// see the torn copy and read again. Read it only from code the writer can
+/// preempt, or a reader would wait on a write that never finishes. The fields
+/// stay in this order, so a debugger or Renode can read them at fixed offsets.
+#[repr(C)]
+pub struct SharedAttitude {
+    /// Odd while a write is under way. Halved, it counts the writes.
+    sequence: AtomicU32,
+    roll: AtomicU32,
+    pitch: AtomicU32,
+    yaw: AtomicU32,
+    /// Whether the writer has been handed out.
+    taken: AtomicBool,
+}
+
+impl SharedAttitude {
+    /// Level and facing north until the first write.
+    pub const fn new() -> Self {
+        Self {
+            sequence: AtomicU32::new(0),
+            roll: AtomicU32::new(0),
+            pitch: AtomicU32::new(0),
+            yaw: AtomicU32::new(0),
+            taken: AtomicBool::new(false),
+        }
+    }
+
+    /// Hands out the only writer. Every call after the first returns `None`.
+    pub fn writer(&self) -> Option<AttitudeWriter<'_>> {
+        if self.taken.swap(true, Relaxed) {
+            return None;
+        }
+        Some(AttitudeWriter {
+            shared: self,
+            sequence: 0,
+        })
+    }
+
+    /// The latest attitude, never one half-written.
+    pub fn read(&self) -> Attitude {
+        loop {
+            let before = self.sequence.load(Acquire);
+            let attitude = Attitude {
+                roll: f32::from_bits(self.roll.load(Relaxed)),
+                pitch: f32::from_bits(self.pitch.load(Relaxed)),
+                yaw: f32::from_bits(self.yaw.load(Relaxed)),
+            };
+            fence(Acquire);
+            if before.is_multiple_of(2) && self.sequence.load(Relaxed) == before {
+                return attitude;
+            }
+            core::hint::spin_loop();
+        }
+    }
+
+    /// Writes so far. It wraps after 2³¹.
+    pub fn updates(&self) -> u32 {
+        self.sequence.load(Relaxed) / 2
+    }
+}
+
+impl Default for SharedAttitude {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The one writer of a [`SharedAttitude`].
+pub struct AttitudeWriter<'a> {
+    shared: &'a SharedAttitude,
+    sequence: u32,
+}
+
+impl AttitudeWriter<'_> {
+    pub fn write(&mut self, attitude: Attitude) {
+        let shared = self.shared;
+        self.sequence = self.sequence.wrapping_add(1);
+        shared.sequence.store(self.sequence, Relaxed);
+        fence(Release);
+        shared.roll.store(attitude.roll.to_bits(), Relaxed);
+        shared.pitch.store(attitude.pitch.to_bits(), Relaxed);
+        shared.yaw.store(attitude.yaw.to_bits(), Relaxed);
+        self.sequence = self.sequence.wrapping_add(1);
+        shared.sequence.store(self.sequence, Release);
     }
 }
 
@@ -285,6 +379,53 @@ mod tests {
         // Should a release ever land before the last, the rounding wraps.
         recorder.record(tick(999, 0, false));
         assert_eq!(timing.snapshot().missed, 0);
+    }
+
+    #[test]
+    fn reads_the_latest_attitude() {
+        let shared = SharedAttitude::new();
+        assert_eq!(shared.read(), Attitude::default());
+        let mut writer = shared.writer().unwrap();
+        let attitude = Attitude {
+            roll: 0.1,
+            pitch: -0.2,
+            yaw: 3.0,
+        };
+        writer.write(Attitude::default());
+        writer.write(attitude);
+        assert_eq!(shared.read(), attitude);
+        assert_eq!(shared.updates(), 2);
+    }
+
+    #[test]
+    fn hands_out_one_attitude_writer() {
+        let shared = SharedAttitude::new();
+        let writer = shared.writer();
+        assert!(writer.is_some());
+        assert!(shared.writer().is_none());
+    }
+
+    #[test]
+    fn never_reads_a_torn_attitude() {
+        let shared = SharedAttitude::new();
+        let mut writer = shared.writer().unwrap();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                for n in 0..200_000u32 {
+                    let angle = n as f32;
+                    writer.write(Attitude {
+                        roll: angle,
+                        pitch: angle,
+                        yaw: angle,
+                    });
+                }
+            });
+            for _ in 0..200_000 {
+                let attitude = shared.read();
+                assert_eq!(attitude.roll, attitude.pitch);
+                assert_eq!(attitude.roll, attitude.yaw);
+            }
+        });
     }
 
     #[test]
