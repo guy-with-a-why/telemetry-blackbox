@@ -14,7 +14,8 @@ code to check the Rust did what I meant. The work is in
 
 I'm interested in this part of the firmware because everything after it copies
 its shape. [#5](https://github.com/guy-with-a-why/telemetry-blackbox/issues/5)'s
-attitude estimate will be written by TIM3 and read by
+attitude estimate will be written by TIM3, the hardware timer whose interrupt
+runs the loop every millisecond, and read by
 [#6](https://github.com/guy-with-a-why/telemetry-blackbox/issues/6)'s MAVLink
 task, exactly like the timing counters today. Whatever pattern the counters
 use, the attitude inherits.
@@ -54,10 +55,11 @@ llvm-objdump -d --no-show-raw-insn -C --disassemble-symbols=TIM3 \
 `--disassemble-symbols=TIM3` keeps the listing to one function. `-C` demangles
 Rust's symbol names, so a call reads `core::cell::panic_already_borrowed`
 rather than its mangled form, and `--no-show-raw-insn` drops the instruction
-bytes. This
-is the top of TIM3 on `main`, before the change:
+bytes. It also prints an `@ imm` tail on branches, which I've trimmed. This is
+the top of TIM3 on `main`, before the change:
 
 ```text
+ 80001e8:  movw   r1, #0x48
  80001ec:  mrs    lr, primask
  80001f0:  cpsid  i
  80001f2:  movt   r1, #0x2000
@@ -66,9 +68,10 @@ is the top of TIM3 on `main`, before the change:
  80001fa:  bne    0x80002e8 <TIM3+0x108>
 ```
 
-`cpsid i` masks every interrupt, which is the critical section. The next three
-instructions load the `RefCell`'s borrow flag, and a non-zero flag branches to
-`core::cell::panic_already_borrowed`. That runs 1,000 times a second, before
+`cpsid i` masks every interrupt, which is the critical section. `movw` and
+`movt` build the address of the `RefCell`'s borrow flag, `ldr` loads it, and a
+non-zero flag branches to `core::cell::panic_already_borrowed`. That runs 1,000
+times a second, before
 the tick does any work.
 
 TIM3 is 98 instructions on `main`, so I don't start by reading it top to
@@ -119,7 +122,8 @@ jitter is layout noise.
 
 ## What it showed
 
-The first version took the state from `main` on the first tick. Renode then
+The first version took the state from the `main` function on the first tick.
+Renode then
 showed a worst jitter of 187 ns at 3 s against 125 ns on `main`, three runs
 each. One count is usually layout noise, but this one was there by tick 55
 every time, and a throwaway build that skipped the first tick's comparison gave
@@ -127,13 +131,15 @@ every time, and a throwaway build that skipped the first tick's comparison gave
 
 So the hand-off moved out of the ticks altogether. Since
 [8518442](https://github.com/guy-with-a-why/telemetry-blackbox/pull/210/commits/8518442ce9f40b3874b7751235633bfd41792516),
-`main` leaves TIM3 stopped, unmasks it and
-[pends it once](https://github.com/guy-with-a-why/telemetry-blackbox/blob/40d4cf00e2b2dae13febab40165c56f37e6f41aa/firmware/src/main.rs#L96-L97).
+the `main` function leaves TIM3 stopped, unmasks its interrupt and
+[pends it once](https://github.com/guy-with-a-why/telemetry-blackbox/blob/40d4cf00e2b2dae13febab40165c56f37e6f41aa/firmware/src/main.rs#L96-L97),
+which marks the interrupt pending as if the timer had fired.
 I call that first entry the priming entry. It's a run of TIM3 that isn't a
 tick. It takes the loop from `main`, starts the timer and returns, so control
 passes once and is accepted before a single tick counts. Every entry after it
-should be a tick. Nothing else can get in first, because embassy's
-`generate_update_event` sets `URS` and the reload it forces raises no update
+should be a tick. No tick can enter before the pend. The timer isn't counting
+yet, and embassy's `generate_update_event` sets the timer's update request
+source bit, `URS`, for the reload it forces, so that reload raises no update
 flag.
 
 With the `RefCell` gone, the grep still found a call to
@@ -199,7 +205,7 @@ ticks 6001, overruns 0, missed 0, max jitter 125 ns
 One stray pend added a tick the timer never fired and put 186 µs of jitter in
 the record for good. Where the pend lands sets that figure, and it can reach a
 full period. The tick now checks
-the update flag before it reads either counter, then clears it with a single
+the update flag before it reads either timer's count, then clears it with a single
 write. Status flags on this timer clear when written 0 and ignore a 1, so
 writing `!1` clears that flag and no other.
 
@@ -231,7 +237,8 @@ llvm-nm -C firmware/target/thumbv7em-none-eabihf/release/firmware | grep CONTROL
 ```
 
 The lower-case `b` marks a local symbol in `.bss`, RAM that start-up zeroes.
-`0x20000088` is `r9` plus `0x40`, the word the branch's listing checks first.
+The branch's listing sets `r9` to `0x20000048`, so `0x20000088` is `r9` plus
+`0x40`, the word it checks first.
 The macro hands the handler's body a `&mut` to it. The compiler makes sure
 nothing else can name it, and a Cortex-M interrupt can't preempt itself, so
 that `&mut` never needs a lock. There's nothing left to check while the loop
@@ -257,8 +264,9 @@ again, with a `compiler_fence` between each so the compiler keeps that order.
 If `ticks` moved, it reads again. On one core the fence emits no instruction,
 so the check costs a load and a compare and can't hold TIM3 up.
 
-The other half is priority. Every NVIC priority resets to 0, the loop's own
-level. DMA already sits a level down, and the USART's interrupt has to join it.
+The other half is priority. Every NVIC priority resets to 0, which is P0, the
+highest and the loop's own level. DMA already sits a level down, and the
+USART's interrupt has to join it.
 [#213](https://github.com/guy-with-a-why/telemetry-blackbox/issues/213) adds a
 start-up check that nothing else runs at P0. The biggest risk is the UART
 budget, four messages at 100 Hz against the baud rate, and I'll write that sum
