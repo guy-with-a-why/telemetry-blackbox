@@ -161,9 +161,10 @@ llvm-nm -C firmware/target/thumbv7em-none-eabihf/release/firmware | grep CONTROL
 
 The lower-case `b` marks a local symbol in `.bss`, RAM that start-up zeroes.
 `0x20000088` is `r9` plus `0x40`, the word the branch's listing checks first.
-The macro hands the handler's body a `&mut` to it, and a Cortex-M interrupt
-can't preempt itself, so exclusive access is proven at compile time. There's
-nothing left to check while the loop runs.
+The macro hands the handler's body a `&mut` to it. The compiler makes sure
+nothing else can name it, and a Cortex-M interrupt can't preempt itself, so
+that `&mut` never needs a lock. There's nothing left to check while the loop
+runs.
 
 Reviewing the PR turned up a gap that was already on `main`, which counted
 every entry to TIM3 as a tick. A pend with no update behind it, from a stray
