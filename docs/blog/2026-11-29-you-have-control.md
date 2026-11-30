@@ -93,10 +93,10 @@ adds and folds code after it.
 ## What it showed
 
 The first version took the state from `main` on the first tick. Renode then
-showed a worst jitter of 187 ns against 125 ns on `main`, three runs each. The
-extra count was already there after 55 ticks, and a throwaway build that skipped
-the first tick's comparison gave 125 ns again. Tick 1 was doing the hand-off
-before it read the timer.
+showed a worst jitter of 187 ns at 3 s against 125 ns on `main`, three runs
+each. One count is usually layout noise, but this one was there by tick 55
+every time, and a throwaway build that skipped the first tick's comparison gave
+125 ns again. Tick 1 was doing the hand-off before it read the timer.
 
 So the hand-off moved out of the ticks altogether. Since
 [8518442](https://github.com/guy-with-a-why/telemetry-blackbox/pull/210/commits/8518442ce9f40b3874b7751235633bfd41792516),
