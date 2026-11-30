@@ -137,7 +137,13 @@ renode --console --disable-xwt -e 'include @renode/blackbox.resc; pause;
   emulation RunFor "00:00:03"; runMacro $timing; quit'
 ```
 
-`0xE000E200` is the NVIC's `ISPR0`, and bit 29 is TIM3. On `main`:
+`0xE000E200` is the NVIC's `ISPR0`, the first of the Cortex-M4's
+[interrupt set-pending registers](https://developer.arm.com/documentation/dui0553/latest/).
+Writing a 1 to a bit marks that interrupt pending, so the core takes it as soon
+as its priority allows, as if the peripheral had raised it. A 0 leaves a bit
+alone. TIM3 is interrupt 29 on the F407, so `0x20000000` pends TIM3 and nothing
+else. TIM3's own update flag stays clear, which is exactly what a stray `pend()`
+looks like to the handler. On `main`:
 
 ```text
 ticks 3088, overruns 0, missed 0, max jitter 125 ns
