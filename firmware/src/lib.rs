@@ -50,6 +50,15 @@ pub struct SharedAttitude {
     taken: AtomicBool,
 }
 
+// renode/attitude.py reads the fields at these offsets.
+const _: () = {
+    use core::mem::offset_of;
+    assert!(offset_of!(SharedAttitude, sequence) == 0);
+    assert!(offset_of!(SharedAttitude, roll) == 4);
+    assert!(offset_of!(SharedAttitude, pitch) == 8);
+    assert!(offset_of!(SharedAttitude, yaw) == 12);
+};
+
 impl SharedAttitude {
     /// Level and facing north until the first write.
     pub const fn new() -> Self {
