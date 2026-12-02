@@ -133,9 +133,8 @@ impl ModelImu {
     }
 
     fn reading(&self) -> Reading {
-        let attitude = self.truth();
-        let (sin_roll, cos_roll) = (sinf(attitude.roll), cosf(attitude.roll));
-        let (sin_pitch, cos_pitch) = (sinf(attitude.pitch), cosf(attitude.pitch));
+        let trig = Trig::of(&self.truth());
+        let ((sin_roll, cos_roll), (sin_pitch, cos_pitch)) = (trig.roll, trig.pitch);
         let (roll_rate, pitch_rate) = (self.roll.rate(), self.pitch.rate());
 
         // Euler rates to body rates, for yaw, then pitch, then roll.
@@ -144,11 +143,11 @@ impl ModelImu {
             pitch_rate * cos_roll + YAW_RATE * cos_pitch * sin_roll,
             -pitch_rate * sin_roll + YAW_RATE * cos_pitch * cos_roll,
         ];
-        let gravity = to_body(&attitude, [0.0, 0.0, GRAVITY]);
+        let gravity = trig.to_body([0.0, 0.0, GRAVITY]);
         Reading {
             accel: gravity.map(|g| -g),
             gyro,
-            mag: to_body(&attitude, EARTH_FIELD),
+            mag: trig.to_body(EARTH_FIELD),
         }
     }
 }
@@ -171,15 +170,39 @@ impl Imu for ModelImu {
     }
 }
 
+/// The sine and cosine of each angle of an attitude.
+struct Trig {
+    roll: (f32, f32),
+    pitch: (f32, f32),
+    yaw: (f32, f32),
+}
+
+impl Trig {
+    fn of(attitude: &Attitude) -> Self {
+        let sin_cos = |angle| (sinf(angle), cosf(angle));
+        Self {
+            roll: sin_cos(attitude.roll),
+            pitch: sin_cos(attitude.pitch),
+            yaw: sin_cos(attitude.yaw),
+        }
+    }
+
+    /// Turns a vector in the navigation frame into the body frame.
+    fn to_body(&self, [x, y, z]: [f32; 3]) -> [f32; 3] {
+        let (sin, cos) = self.yaw;
+        let (x, y) = (x * cos + y * sin, y * cos - x * sin);
+        let (sin, cos) = self.pitch;
+        let (x, z) = (x * cos - z * sin, x * sin + z * cos);
+        let (sin, cos) = self.roll;
+        let (y, z) = (y * cos + z * sin, z * cos - y * sin);
+        [x, y, z]
+    }
+}
+
 /// Turns a vector in the navigation frame into the body frame.
-fn to_body(attitude: &Attitude, [x, y, z]: [f32; 3]) -> [f32; 3] {
-    let (sin, cos) = (sinf(attitude.yaw), cosf(attitude.yaw));
-    let (x, y) = (x * cos + y * sin, y * cos - x * sin);
-    let (sin, cos) = (sinf(attitude.pitch), cosf(attitude.pitch));
-    let (x, z) = (x * cos - z * sin, x * sin + z * cos);
-    let (sin, cos) = (sinf(attitude.roll), cosf(attitude.roll));
-    let (y, z) = (y * cos + z * sin, z * cos - y * sin);
-    [x, y, z]
+#[cfg(test)]
+fn to_body(attitude: &Attitude, vector: [f32; 3]) -> [f32; 3] {
+    Trig::of(attitude).to_body(vector)
 }
 
 /// Wraps an angle into -π to π.
