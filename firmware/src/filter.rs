@@ -88,13 +88,17 @@ mod tests {
 
     use super::*;
     use crate::imu::{EARTH_FIELD, Errors, GRAVITY, Imu, ModelImu, to_body};
-    use crate::maths::TRIG_ERROR;
 
     const TIME_CONSTANT_S: f32 = 0.5;
 
-    /// How far one reading's angles can stray, from the trig error in making
-    /// the reading and in measuring it.
-    const MEASURED: f32 = 3.0 * TRIG_ERROR;
+    /// How far one reading's roll or pitch can stray, from the trig error in
+    /// making the reading and in measuring it. The worst across ±80° pitch is
+    /// 0.0013 rad.
+    const TILT_ERROR: f32 = 0.0015;
+
+    /// The same for yaw, which inherits the tilt error. The worst is 0.0045
+    /// rad, and it barely moves with pitch.
+    const HEADING_ERROR: f32 = 0.0055;
 
     /// What a perfect IMU reads at rest in this attitude.
     fn still(attitude: Attitude) -> Reading {
@@ -118,6 +122,12 @@ mod tests {
     /// The largest error on any axis, in radians.
     fn error(estimate: Attitude, truth: Attitude) -> f32 {
         errors(estimate, truth).into_iter().fold(0.0, f32::max)
+    }
+
+    /// Whether every axis is as close as one reading can show.
+    fn as_measured(estimate: Attitude, truth: Attitude) -> bool {
+        let [roll, pitch, yaw] = errors(estimate, truth);
+        roll < TILT_ERROR && pitch < TILT_ERROR && yaw < HEADING_ERROR
     }
 
     fn degrees(roll: f32, pitch: f32, yaw: f32) -> Attitude {
@@ -145,14 +155,14 @@ mod tests {
     #[test]
     fn measures_a_tilted_heading() {
         let truth = degrees(25.0, -15.0, 115.0);
-        assert!(error(measure(&still(truth)), truth) < MEASURED);
+        assert!(as_measured(measure(&still(truth)), truth));
     }
 
     #[test]
     fn starts_from_the_first_reading() {
         let truth = degrees(-10.0, 5.0, -60.0);
         let mut filter = ComplementaryFilter::new(TIME_CONSTANT_S);
-        assert!(error(filter.update(&still(truth)), truth) < MEASURED);
+        assert!(as_measured(filter.update(&still(truth)), truth));
     }
 
     #[test]
@@ -234,7 +244,7 @@ mod tests {
         let mut bad = still(truth);
         bad.gyro[0] = f32::NAN;
         assert!(!filter.update(&bad).is_finite());
-        assert!(error(filter.update(&still(truth)), truth) < MEASURED);
+        assert!(as_measured(filter.update(&still(truth)), truth));
     }
 
     #[test]
