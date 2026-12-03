@@ -1,0 +1,37 @@
+name: properties
+
+# Pull requests run proptest's default 256 cases with the rest of the tests.
+# The Monday run tries 10,000, so rarer inputs get their turn. A failure prints
+# the shrunk case, which goes in firmware/proptest-regressions/.
+on:
+  schedule:
+    - cron: "30 7 * * 1" # Mondays, so the rare cases meet the latest code
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: properties-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test 10,000 cases per property
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      PROPTEST_CASES: 10000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          install_args: just uv
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            .
+            firmware
+      - run: just test
