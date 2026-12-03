@@ -6,7 +6,7 @@
 
 use core::f32::consts::TAU;
 
-use crate::maths::{cosf, sinf};
+use crate::maths::{cosf, remainderf, sinf};
 use crate::{Attitude, LOOP_HZ};
 
 /// Seconds between two readings, one per tick.
@@ -205,15 +205,14 @@ pub(crate) fn to_body(attitude: &Attitude, vector: [f32; 3]) -> [f32; 3] {
     Trig::of(attitude).to_body(vector)
 }
 
-/// Wraps an angle into -π to π.
+/// Wraps an angle into -π to π, by as many turns as it takes. An infinite
+/// angle gives NaN.
 pub fn wrap(angle: f32) -> f32 {
     use core::f32::consts::PI;
-    if angle > PI {
-        angle - TAU
-    } else if angle < -PI {
-        angle + TAU
-    } else {
+    if (-PI..=PI).contains(&angle) {
         angle
+    } else {
+        remainderf(angle, TAU)
     }
 }
 
@@ -240,6 +239,10 @@ impl XorShift {
 
 #[cfg(test)]
 mod tests {
+    use core::f32::consts::PI;
+
+    use proptest::prelude::*;
+
     use super::*;
     use crate::maths::TRIG_ERROR;
 
@@ -373,9 +376,32 @@ mod tests {
 
     #[test]
     fn wraps_angles_into_range() {
-        use core::f32::consts::PI;
         assert!((wrap(PI + 0.5) - (0.5 - PI)).abs() < EPS);
         assert!((wrap(-PI - 0.5) - (PI - 0.5)).abs() < EPS);
+        assert!((wrap(-79.3) - (13.0 * TAU - 79.3)).abs() < EPS);
         assert_eq!(wrap(1.0), 1.0);
+    }
+
+    fn finite() -> impl Strategy<Value = f32> {
+        any::<f32>().prop_filter("finite", |angle| angle.is_finite())
+    }
+
+    proptest! {
+        #[test]
+        fn wraps_any_finite_angle_into_range(angle in finite()) {
+            prop_assert!((-PI..=PI).contains(&wrap(angle)), "{} wraps to {}", angle, wrap(angle));
+        }
+
+        #[test]
+        fn wraps_by_whole_turns(angle in -1e6f32..1e6) {
+            // Below 2²⁰ the difference is exact in f64.
+            let turns = (f64::from(angle) - f64::from(wrap(angle))) / f64::from(TAU);
+            prop_assert!((turns - turns.round()).abs() < 1e-6, "{} turns", turns);
+        }
+
+        #[test]
+        fn leaves_an_angle_in_range_alone(angle in -PI..=PI) {
+            prop_assert_eq!(wrap(angle), angle);
+        }
     }
 }
