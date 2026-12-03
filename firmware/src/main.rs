@@ -12,7 +12,9 @@ use embassy_stm32::interrupt::{self, InterruptExt, Priority};
 use embassy_stm32::peripherals::{TIM3, TIM5};
 use embassy_stm32::time::Hertz;
 use embassy_stm32::timer::low_level::{RoundTo, Timer};
-use firmware::{LOOP_HZ, LoopTiming, Recorder, Tick};
+use firmware::filter::ComplementaryFilter;
+use firmware::imu::{Errors, Imu, ModelImu};
+use firmware::{AttitudeWriter, LOOP_HZ, LoopTiming, Recorder, SharedAttitude, Tick};
 use panic_halt as _;
 
 /// The loop's timing, for telemetry to read. Only the control loop's
@@ -20,6 +22,15 @@ use panic_halt as _;
 #[expect(unsafe_code, reason = "no_mangle is unsafe if two symbols clash")]
 #[unsafe(no_mangle)]
 static LOOP_TIMING: LoopTiming = LoopTiming::new();
+
+/// The control loop's latest attitude, for telemetry to read. Unmangled, like
+/// `LOOP_TIMING`.
+#[expect(unsafe_code, reason = "no_mangle is unsafe if two symbols clash")]
+#[unsafe(no_mangle)]
+static ATTITUDE: SharedAttitude = SharedAttitude::new();
+
+/// The filter trusts the gyro over this long, in seconds.
+const TIME_CONSTANT_S: f32 = 0.5;
 
 /// What the control loop owns. TIM3 takes it once, before its first tick.
 struct ControlLoop {
@@ -31,6 +42,10 @@ struct ControlLoop {
     led: Output<'static>,
     /// The only writer of `LOOP_TIMING`.
     recorder: Recorder<'static>,
+    imu: ModelImu,
+    filter: ComplementaryFilter,
+    /// The only writer of `ATTITUDE`.
+    attitude: AttitudeWriter<'static>,
 }
 
 /// Carries the control loop from `main` to TIM3. It's empty once TIM3 has
@@ -69,6 +84,9 @@ async fn main(_spawner: embassy_executor::Spawner) {
     let recorder = LOOP_TIMING
         .recorder()
         .expect("nothing takes the recorder before main");
+    let attitude = ATTITUDE
+        .writer()
+        .expect("nothing takes the attitude writer before main");
 
     cortex_m::interrupt::free(|cs| {
         HANDOFF.borrow(cs).set(Some(ControlLoop {
@@ -77,6 +95,9 @@ async fn main(_spawner: embassy_executor::Spawner) {
             clock,
             led,
             recorder,
+            imu: ModelImu::new(Errors::TYPICAL, 1),
+            filter: ComplementaryFilter::new(TIME_CONSTANT_S),
+            attitude,
         }));
     });
 
@@ -133,7 +154,10 @@ fn TIM3() {
         w.set_uif(false);
     });
 
-    // The work of the loop goes here. For now it blinks the LED at 1 Hz.
+    let estimate = control.filter.update(&control.imu.read());
+    control.attitude.write(estimate);
+
+    // The LED blinks at 1 Hz to show the loop is alive.
     if control.recorder.ticks().is_multiple_of(LOOP_HZ / 2) {
         control.led.toggle();
     }
