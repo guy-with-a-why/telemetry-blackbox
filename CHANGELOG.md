@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.12.0](https://github.com/guy-with-a-why/telemetry-blackbox/compare/v0.11.1...v0.12.0) (2026-12-03)
+
+
+### Features
+
+* **firmware:** estimate attitude with a complementary filter ([#216](https://github.com/guy-with-a-why/telemetry-blackbox/issues/216)) ([2200a30](https://github.com/guy-with-a-why/telemetry-blackbox/commit/2200a308e26549aacb88de4d9cd7915fda8950c1))
+* **firmware:** model an IMU on a fixed manoeuvre ([#215](https://github.com/guy-with-a-why/telemetry-blackbox/issues/215)) ([13348ad](https://github.com/guy-with-a-why/telemetry-blackbox/commit/13348ad6992f9c1d9c737cfb08429c3c86971a0b))
+* **firmware:** update the attitude on every tick ([#217](https://github.com/guy-with-a-why/telemetry-blackbox/issues/217)) ([f99900c](https://github.com/guy-with-a-why/telemetry-blackbox/commit/f99900c4e805afb2db809a413b991b062a5d2f13)), closes [#5](https://github.com/guy-with-a-why/telemetry-blackbox/issues/5)
+
 ## [0.11.1](https://github.com/guy-with-a-why/telemetry-blackbox/compare/v0.11.0...v0.11.1) (2026-11-27)
 
 
