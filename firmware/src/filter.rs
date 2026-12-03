@@ -86,6 +86,10 @@ fn heading([x, y, z]: [f32; 3], roll: f32, pitch: f32) -> f32 {
 mod tests {
     use core::f32::consts::PI;
 
+    use proptest::array::uniform3;
+    use proptest::collection::vec;
+    use proptest::prelude::*;
+
     use super::*;
     use crate::imu::{EARTH_FIELD, Errors, GRAVITY, Imu, ModelImu, to_body};
 
@@ -99,6 +103,16 @@ mod tests {
     /// The same for yaw, which inherits the tilt error. The worst is 0.0045
     /// rad, and it barely moves with pitch.
     const HEADING_ERROR: f32 = 0.0055;
+
+    /// The properties keep pitch inside this, where roll and yaw are defined.
+    const MAX_PITCH: f32 = 80f32.to_radians();
+
+    /// A MEMS gyro's usual full scale, 2,000°/s.
+    const MAX_RATE: f32 = 2_000f32.to_radians();
+
+    /// Fifteen time constants leave under a millionth of any starting gap,
+    /// even on yaw, which waits for roll and pitch to settle.
+    const SETTLED: usize = (15.0 * TIME_CONSTANT_S / DT) as usize;
 
     /// What a perfect IMU reads at rest in this attitude.
     fn still(attitude: Attitude) -> Reading {
@@ -255,6 +269,48 @@ mod tests {
             let attitude = filter.update(&imu.read());
             for angle in [attitude.roll, attitude.pitch, attitude.yaw] {
                 assert!((-PI..=PI).contains(&angle));
+            }
+        }
+    }
+
+    fn attitude() -> impl Strategy<Value = Attitude> {
+        (-PI..PI, -MAX_PITCH..=MAX_PITCH, -PI..PI).prop_map(|(roll, pitch, yaw)| Attitude {
+            roll,
+            pitch,
+            yaw,
+        })
+    }
+
+    proptest! {
+        #[test]
+        fn measures_any_still_attitude(truth in attitude()) {
+            let estimate = measure(&still(truth));
+            prop_assert!(as_measured(estimate, truth), "errors {:?}", errors(estimate, truth));
+        }
+
+        #[test]
+        fn settles_on_any_still_attitude(start in attitude(), truth in attitude()) {
+            let mut filter = ComplementaryFilter::new(TIME_CONSTANT_S);
+            filter.update(&still(start));
+            let reading = still(truth);
+            let mut estimate = start;
+            for _ in 0..SETTLED {
+                estimate = filter.update(&reading);
+            }
+            prop_assert!(as_measured(estimate, truth), "errors {:?}", errors(estimate, truth));
+        }
+
+        #[test]
+        fn stays_finite_and_in_range(
+            readings in vec((attitude(), uniform3(-MAX_RATE..=MAX_RATE)), 1..256),
+        ) {
+            let mut filter = ComplementaryFilter::new(TIME_CONSTANT_S);
+            for (attitude, gyro) in readings {
+                let estimate = filter.update(&Reading { gyro, ..still(attitude) });
+                prop_assert!(estimate.is_finite(), "{:?}", estimate);
+                for angle in [estimate.roll, estimate.pitch, estimate.yaw] {
+                    prop_assert!((-PI..=PI).contains(&angle), "{:?}", estimate);
+                }
             }
         }
     }
