@@ -5,8 +5,20 @@
 use core::num::NonZeroU32;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
+pub mod imu;
+mod maths;
+
 /// The control loop runs at this rate.
 pub const LOOP_HZ: u32 = 1_000;
+
+/// Which way the board points, in radians: yaw from north, then pitch, then
+/// roll.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Attitude {
+    pub roll: f32,
+    pub pitch: f32,
+    pub yaw: f32,
+}
 
 /// One period of the loop, in microseconds.
 const PERIOD_US: u32 = 1_000_000 / LOOP_HZ;

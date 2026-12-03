@@ -9,6 +9,11 @@ rust-version = "1.100"
 publish = false
 license = "MIT OR Apache-2.0"
 
+[dependencies]
+# core has no float maths without std. The FPU is single precision, and
+# micromath's sine and cosine stay in f32.
+micromath = { version = "2.2.0", default-features = false }
+
 # Only the microcontroller needs the hardware crates, so the library's tests
 # build and run on the host.
 [target.'cfg(target_os = "none")'.dependencies]
