@@ -5,6 +5,7 @@
 use core::num::NonZeroU32;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
+pub mod filter;
 pub mod imu;
 mod maths;
 
@@ -18,6 +19,13 @@ pub struct Attitude {
     pub roll: f32,
     pub pitch: f32,
     pub yaw: f32,
+}
+
+impl Attitude {
+    /// Whether every angle is a number, not infinite or NaN.
+    pub fn is_finite(&self) -> bool {
+        self.roll.is_finite() && self.pitch.is_finite() && self.yaw.is_finite()
+    }
 }
 
 /// One period of the loop, in microseconds.

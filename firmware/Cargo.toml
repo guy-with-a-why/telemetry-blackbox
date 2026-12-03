@@ -10,8 +10,9 @@ publish = false
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-# core has no float maths without std. The FPU is single precision, and
-# micromath's sine and cosine stay in f32.
+# core has no float maths without std. The FPU is single precision. libm's
+# atan2 and square root stay in f32, and so do micromath's sine and cosine.
+libm = { version = "0.2.16", default-features = false }
 micromath = { version = "2.2.0", default-features = false }
 
 # Only the microcontroller needs the hardware crates, so the library's tests
