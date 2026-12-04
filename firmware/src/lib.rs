@@ -246,6 +246,9 @@ impl Default for LoopTiming {
 
 /// The one writer of a [`LoopTiming`]. It keeps its own copy of the counters
 /// and the state between ticks, so it never reads back what it published.
+///
+/// A release is the update event that makes a tick due. The tick starts once
+/// its interrupt runs, [`Tick::latency`] later.
 pub struct Recorder<'a> {
     timing: &'a LoopTiming,
     counts: Snapshot,
