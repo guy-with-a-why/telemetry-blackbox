@@ -1,6 +1,7 @@
-//! Feeds the recorder arbitrary ticks. After each one it checks what must
-//! hold whatever the counting rules, then every published count against the
-//! rules restated in wide integers.
+//! Feeds the recorder ticks. After each one it checks what must hold whatever
+//! the counting rules. Arbitrary ticks are then checked against the rules
+//! restated in wide integers, and a steady timer's against counts known in
+//! advance.
 
 #![no_main]
 
@@ -87,7 +88,39 @@ fn check_step(before: Snapshot, after: Snapshot, overran: bool) {
     assert!(u64::from(added) <= CLOCK / 2 / PERIOD_US);
 }
 
-fuzz_target!(|inputs: Vec<Input>| {
+/// One tick of a timer that keeps time.
+#[derive(Arbitrary, Debug)]
+struct Step {
+    /// Releases lost since the last tick.
+    lost: u8,
+    latency: u32,
+    overran: bool,
+}
+
+#[derive(Arbitrary, Debug)]
+enum Run {
+    /// Any ticks, most of which no working timer produces, checked against the
+    /// restated rules.
+    Any(Vec<Input>),
+    /// A timer whose period never changes and whose releases fall whole
+    /// periods apart, checked against counts known in advance.
+    Steady {
+        first_us: u32,
+        period: NonZeroU32,
+        steps: Vec<Step>,
+    },
+}
+
+fuzz_target!(|run: Run| match run {
+    Run::Any(inputs) => any(inputs),
+    Run::Steady {
+        first_us,
+        period,
+        steps,
+    } => steady(first_us, period, steps),
+});
+
+fn any(inputs: Vec<Input>) {
     let timing = LoopTiming::new();
     let mut recorder = timing.recorder().unwrap();
     let mut model = Model::default();
@@ -111,4 +144,39 @@ fuzz_target!(|inputs: Vec<Input>| {
         model.record(tick);
         assert_eq!(after, model.counts);
     }
-});
+}
+
+fn steady(first_us: u32, period: NonZeroU32, steps: Vec<Step>) {
+    let timing = LoopTiming::new();
+    let mut recorder = timing.recorder().unwrap();
+    let mut expected = Snapshot::default();
+    let mut release_us = first_us;
+    let mut last_latency = None;
+    for step in steps {
+        let before = timing.snapshot();
+        let latency = step.latency % period;
+        if let Some(last) = last_latency {
+            let periods = u32::from(step.lost) + 1;
+            release_us = release_us.wrapping_add(periods * PERIOD_US as u32);
+            expected.missed += u32::from(step.lost);
+            if step.lost == 0 {
+                expected.max_jitter = expected.max_jitter.max(latency.abs_diff(last));
+            }
+        }
+        last_latency = Some(latency);
+        expected.ticks += 1;
+        expected.overruns += u32::from(step.overran);
+
+        let latency_us = u64::from(latency) * PERIOD_US / u64::from(period.get());
+        let tick = Tick {
+            start_us: release_us.wrapping_add(latency_us as u32),
+            latency,
+            period,
+            overran: step.overran,
+        };
+        recorder.record(tick);
+        let after = timing.snapshot();
+        check_step(before, after, step.overran);
+        assert_eq!(after, expected);
+    }
+}
