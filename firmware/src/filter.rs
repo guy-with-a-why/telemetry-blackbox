@@ -311,6 +311,10 @@ mod tests {
                 for angle in [estimate.roll, estimate.pitch, estimate.yaw] {
                     prop_assert!((-PI..=PI).contains(&angle), "{:?}", estimate);
                 }
+                // Roll and yaw are undefined near ±90° pitch.
+                if estimate.pitch.abs() > MAX_PITCH {
+                    break;
+                }
             }
         }
     }
