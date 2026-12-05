@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.1](https://github.com/guy-with-a-why/telemetry-blackbox/compare/v0.12.0...v0.12.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **firmware:** count a release before the last as an anomaly ([#228](https://github.com/guy-with-a-why/telemetry-blackbox/issues/228)) ([6fb39aa](https://github.com/guy-with-a-why/telemetry-blackbox/commit/6fb39aab4906b373c02076355b72684d05bc13e2))
+* **firmware:** wrap any angle into ±pi ([#229](https://github.com/guy-with-a-why/telemetry-blackbox/issues/229)) ([98cab0b](https://github.com/guy-with-a-why/telemetry-blackbox/commit/98cab0be22b5223b0a77546b2598d7b30f482fe9))
+
 ## [0.12.0](https://github.com/guy-with-a-why/telemetry-blackbox/compare/v0.11.1...v0.12.0) (2026-12-03)
 
 
