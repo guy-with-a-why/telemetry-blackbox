@@ -284,6 +284,9 @@ impl Recorder<'_> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::collection::vec;
+    use proptest::prelude::*;
+
     use super::*;
 
     /// At 16 MHz one period is 16,000 counts, and 16 counts are 1 µs.
@@ -404,6 +407,25 @@ mod tests {
         writer.write(attitude);
         assert_eq!(shared.read(), attitude);
         assert_eq!(shared.updates(), 2);
+    }
+
+    proptest! {
+        #[test]
+        fn reads_back_every_bit_written(writes in vec(any::<[u32; 3]>(), 1..32)) {
+            let shared = SharedAttitude::new();
+            let mut writer = shared.writer().unwrap();
+            for &[roll, pitch, yaw] in &writes {
+                writer.write(Attitude {
+                    roll: f32::from_bits(roll),
+                    pitch: f32::from_bits(pitch),
+                    yaw: f32::from_bits(yaw),
+                });
+            }
+            let read = shared.read();
+            let bits = [read.roll, read.pitch, read.yaw].map(f32::to_bits);
+            prop_assert_eq!(&bits, writes.last().unwrap());
+            prop_assert_eq!(shared.updates() as usize, writes.len());
+        }
     }
 
     #[test]

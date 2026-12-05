@@ -26,6 +26,11 @@ embassy-stm32 = { version = "0.6.0", features = ["stm32f407vg", "rt", "time-driv
 embassy-time = "0.5.1"
 panic-halt = "1.0.0"
 
+# The tests never fork or time out a case, so proptest leaves out the crates
+# that do.
+[dev-dependencies]
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+
 [profile.release]
 # Symbols cost nothing in flash, and Renode and objdump both use them.
 debug = 2
