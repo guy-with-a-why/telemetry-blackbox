@@ -1,5 +1,6 @@
-//! Feeds the recorder arbitrary ticks and checks every published count against
-//! a model that works in wide integers.
+//! Feeds the recorder arbitrary ticks. After each one it checks what must
+//! hold whatever the counting rules, then every published count against the
+//! rules restated in wide integers.
 
 #![no_main]
 
@@ -68,12 +69,31 @@ impl Model {
     }
 }
 
+/// Checks one tick's change to the counts against what holds whatever the
+/// counting rules.
+fn check_step(before: Snapshot, after: Snapshot, overran: bool) {
+    assert_eq!(after.ticks, before.ticks + 1);
+    assert_eq!(after.overruns, before.overruns + u32::from(overran));
+    assert!(after.max_jitter >= before.max_jitter);
+    let measured = (after.missed, after.max_jitter) != (before.missed, before.max_jitter);
+    if after.anomalies != before.anomalies {
+        assert_eq!(after.anomalies, before.anomalies + 1);
+        assert!(!measured, "an anomaly also counted missed ticks or jitter");
+    }
+    // A tick either follows lost ticks or measures jitter, never both.
+    assert!(after.missed == before.missed || after.max_jitter == before.max_jitter);
+    // A gap of half the clock's range or more is an anomaly, not lost ticks.
+    let added = after.missed.wrapping_sub(before.missed);
+    assert!(u64::from(added) <= CLOCK / 2 / PERIOD_US);
+}
+
 fuzz_target!(|inputs: Vec<Input>| {
     let timing = LoopTiming::new();
     let mut recorder = timing.recorder().unwrap();
     let mut model = Model::default();
     let mut start_us = 0u32;
     for input in inputs {
+        let before = timing.snapshot();
         start_us = start_us.wrapping_add(match input.gap {
             Gap::Near(us) => i32::from(us).cast_unsigned(),
             Gap::Any(us) => us,
@@ -84,8 +104,11 @@ fuzz_target!(|inputs: Vec<Input>| {
             period: input.period,
             overran: input.overran,
         };
+        let ticks = recorder.record(tick);
+        let after = timing.snapshot();
+        assert_eq!(ticks, after.ticks);
+        check_step(before, after, tick.overran);
         model.record(tick);
-        assert_eq!(recorder.record(tick), model.counts.ticks);
-        assert_eq!(timing.snapshot(), model.counts);
+        assert_eq!(after, model.counts);
     }
 });
