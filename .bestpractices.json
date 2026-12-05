@@ -131,6 +131,6 @@
   "dynamic_analysis_unsafe_justification": "The software is Rust and Python, both memory-safe. The firmware's two unsafe sites each carry an #[expect] with a reason.",
   "dynamic_analysis_enable_assertions_status": "Met",
   "dynamic_analysis_enable_assertions_justification": "cargo test builds the test profile, which keeps debug assertions and integer overflow checks on.",
-  "dynamic_analysis_fixed_status": "N/A",
+  "dynamic_analysis_fixed_status": "Met",
   "dynamic_analysis_fixed_justification": "Fuzzing has found no vulnerability so far. One would follow the same triage and deadlines as any other. https://github.com/guy-with-a-why/telemetry-blackbox/blob/main/SECURITY.md"
 }
