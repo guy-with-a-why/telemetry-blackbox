@@ -35,9 +35,11 @@ just fuzz       # fuzz the loop's recorder for 60 s; just fuzz 600 for longer
 ```
 
 cargo-fuzz needs nightly, so `firmware/fuzz/` pins a dated one, which rustup
-installs on first use. The target checks every count the recorder publishes
-against a model of the counting rules. The corpus and any input that fails stay
-under `firmware/fuzz/target/`. To replay a failure:
+installs on first use. After each tick the target checks the recorder's counts
+against invariants that hold whatever the counting rules. It then checks
+arbitrary ticks against the rules restated in wide integers, and a steady
+timer's against counts known in advance. The corpus and any input that fails
+stay under `firmware/fuzz/target/`. To replay a failure:
 
 ```bash
 cd firmware/fuzz && cargo fuzz run recorder target/artifacts/<file> -- -artifact_prefix=target/artifacts/
