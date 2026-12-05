@@ -1,0 +1,3 @@
+# The crate declares NCSA for its bundled libFuzzer, and only this crate builds
+# it.
+exceptions = [{ allow = ["NCSA"], crate = "libfuzzer-sys" }]

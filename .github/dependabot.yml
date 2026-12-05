@@ -19,7 +19,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: cargo
-    directory: /firmware
+    directories: [/firmware, /firmware/fuzz]
     schedule:
       interval: weekly
     cooldown:
