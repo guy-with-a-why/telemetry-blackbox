@@ -192,8 +192,10 @@ pub struct Snapshot {
     /// timer counts. It equals the worst distance of a period from nominal.
     pub max_jitter: u32,
     /// Ticks released before the tick ahead of them, which a working clock
-    /// never shows. They count neither missed ticks nor jitter. A gap of 2³¹
-    /// µs, about 36 minutes, looks the same.
+    /// never shows. They count neither missed ticks nor jitter. One alone is
+    /// set aside as a glitch. A second in a row means the clock moved back,
+    /// and counting picks up from it. A gap of 2³¹ µs, about 36 minutes, looks
+    /// the same.
     pub anomalies: u32,
 }
 
@@ -219,6 +221,7 @@ impl LoopTiming {
             counts: Snapshot::default(),
             last_latency: 0,
             last_release_us: 0,
+            stray: false,
         })
     }
 
@@ -254,6 +257,8 @@ pub struct Recorder<'a> {
     counts: Snapshot,
     last_latency: u32,
     last_release_us: u32,
+    /// Whether the last tick was an anomaly set aside as a glitch.
+    stray: bool,
 }
 
 impl Recorder<'_> {
@@ -268,11 +273,15 @@ impl Recorder<'_> {
         let release_us = tick.start_us.wrapping_sub(latency_us as u32);
 
         let counts = &mut self.counts;
+        let mut resync = true;
         if counts.ticks > 0 {
             let elapsed = release_us.wrapping_sub(self.last_release_us);
             if elapsed.cast_signed() < 0 {
                 counts.anomalies = counts.anomalies.wrapping_add(1);
+                resync = self.stray;
+                self.stray = !self.stray;
             } else {
+                self.stray = false;
                 let periods = (elapsed + PERIOD_US / 2) / PERIOD_US;
                 if periods > 1 {
                     counts.missed = counts.missed.wrapping_add(periods - 1);
@@ -282,8 +291,10 @@ impl Recorder<'_> {
                 }
             }
         }
-        self.last_latency = tick.latency;
-        self.last_release_us = release_us;
+        if resync {
+            self.last_latency = tick.latency;
+            self.last_release_us = release_us;
+        }
 
         if tick.overran {
             counts.overruns = counts.overruns.wrapping_add(1);
@@ -408,14 +419,26 @@ mod tests {
     }
 
     #[test]
-    fn picks_up_again_after_a_release_before_the_last() {
+    fn sets_aside_one_stray_release() {
+        let timing = LoopTiming::new();
+        let mut recorder = timing.recorder().unwrap();
+        recorder.record(tick(5_000, 0, false));
+        recorder.record(tick(1_000, 0, false));
+        recorder.record(tick(6_000, 0, false));
+        let snapshot = timing.snapshot();
+        assert_eq!((snapshot.missed, snapshot.anomalies), (0, 1));
+    }
+
+    #[test]
+    fn picks_up_after_the_clock_moves_back() {
         let timing = LoopTiming::new();
         let mut recorder = timing.recorder().unwrap();
         recorder.record(tick(5_000, 0, false));
         recorder.record(tick(1_000, 0, false));
         recorder.record(tick(2_000, 0, false));
+        recorder.record(tick(3_000, 0, false));
         let snapshot = timing.snapshot();
-        assert_eq!((snapshot.missed, snapshot.anomalies), (0, 1));
+        assert_eq!((snapshot.missed, snapshot.anomalies), (0, 2));
     }
 
     #[test]
@@ -494,8 +517,9 @@ mod tests {
             let mut recorder = timing.recorder().unwrap();
             recorder.record(tick(first_us, 0, false));
             recorder.record(tick(started(first_us.wrapping_sub(back_us), latency), latency, false));
+            recorder.record(tick(first_us.wrapping_add(PERIOD_US), 0, false));
             let snapshot = timing.snapshot();
-            prop_assert_eq!(snapshot, Snapshot { ticks: 2, anomalies: 1, ..Snapshot::default() });
+            prop_assert_eq!(snapshot, Snapshot { ticks: 3, anomalies: 1, ..Snapshot::default() });
         }
 
         #[test]
