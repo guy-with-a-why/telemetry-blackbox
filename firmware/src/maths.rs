@@ -3,7 +3,7 @@
 //! Sine and cosine call micromath through its trait, so the host tests run the
 //! same maths as the board, not std's.
 
-pub use libm::{atan2f, sqrtf};
+pub use libm::{atan2f, remainderf, sqrtf};
 use micromath::F32Ext;
 
 /// The largest error micromath gives for a sine or cosine.
