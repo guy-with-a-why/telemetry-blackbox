@@ -8,7 +8,7 @@ branches, commits and pull requests are in [CONTRIBUTING.md](CONTRIBUTING.md).
 You need Linux with KVM and about 11 GB of free memory.
 
 ```bash
-mise install    # just, D2, uv, kubectl, Helm, mdBook, gitleaks, cargo-llvm-cov
+mise install    # just, D2, uv, kubectl, Helm, mdBook, gitleaks and the cargo tools
 just bench      # checks the tools mise doesn't install
 ```
 
@@ -27,6 +27,24 @@ just coverage   # line coverage across Rust and Python
 The host crates (`gateway/`, `pipeline/`) share the root workspace. The
 firmware has its own workspace in `firmware/`, because it only builds for the
 microcontroller. bbcheck is a uv project in `tools/bbcheck/`.
+
+## Fuzz
+
+```bash
+just fuzz       # fuzz the loop's recorder for 60 s; just fuzz 600 for longer
+```
+
+cargo-fuzz needs nightly, so `firmware/fuzz/` pins a dated one, which rustup
+installs on first use. The target checks every count the recorder publishes
+against a model of the counting rules. The corpus and any input that fails stay
+under `firmware/fuzz/target/`. To replay a failure:
+
+```bash
+cd firmware/fuzz && cargo fuzz run recorder target/artifacts/<file>
+```
+
+CI fuzzes for 60 s on a pull request that touches `firmware/` and for 10 minutes
+on Mondays.
 
 ## Fly the firmware
 

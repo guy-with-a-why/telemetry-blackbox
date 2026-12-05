@@ -145,6 +145,7 @@ just bench      # check everything is installed
 just lint       # formatting and lints for the crates, firmware and bbcheck
 just test       # the tests, plus a firmware build
 just coverage   # line coverage across Rust and Python
+just fuzz       # fuzz the loop's timing recorder
 just cluster    # five VMs and a highly available cluster
 just deploy     # Redpanda, ClickHouse, Grafana, gateway and pipeline
 just fly        # boot the firmware in Renode and start streaming
