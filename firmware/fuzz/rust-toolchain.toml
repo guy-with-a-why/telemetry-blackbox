@@ -1,5 +1,4 @@
 # cargo-fuzz needs nightly. A dated one, so a run means the same thing twice.
 [toolchain]
 channel = "nightly-2026-09-05"
-components = ["rustfmt", "clippy"]
 profile = "minimal"
