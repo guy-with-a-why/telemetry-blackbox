@@ -163,9 +163,20 @@ pub struct LoopTiming {
     overruns: AtomicU32,
     missed: AtomicU32,
     max_jitter: AtomicU32,
+    anomalies: AtomicU32,
     /// Whether the recorder has been handed out.
     taken: AtomicBool,
 }
+
+// renode/timing.py reads the counters at these offsets.
+const _: () = {
+    use core::mem::offset_of;
+    assert!(offset_of!(LoopTiming, ticks) == 0);
+    assert!(offset_of!(LoopTiming, overruns) == 4);
+    assert!(offset_of!(LoopTiming, missed) == 8);
+    assert!(offset_of!(LoopTiming, max_jitter) == 12);
+    assert!(offset_of!(LoopTiming, anomalies) == 16);
+};
 
 /// A copy of the counters, taken outside the interrupt.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -180,6 +191,12 @@ pub struct Snapshot {
     /// The largest change in start latency between two consecutive ticks, in
     /// timer counts. It equals the worst distance of a period from nominal.
     pub max_jitter: u32,
+    /// Ticks released before the tick ahead of them, which a working clock
+    /// never shows. They count neither missed ticks nor jitter. One alone is
+    /// set aside as a glitch. A second in a row means the clock moved back,
+    /// and counting picks up from it. A gap of 2³¹ µs, about 36 minutes, looks
+    /// the same.
+    pub anomalies: u32,
 }
 
 impl LoopTiming {
@@ -189,6 +206,7 @@ impl LoopTiming {
             overruns: AtomicU32::new(0),
             missed: AtomicU32::new(0),
             max_jitter: AtomicU32::new(0),
+            anomalies: AtomicU32::new(0),
             taken: AtomicBool::new(false),
         }
     }
@@ -203,6 +221,7 @@ impl LoopTiming {
             counts: Snapshot::default(),
             last_latency: 0,
             last_release_us: 0,
+            stray: false,
         })
     }
 
@@ -217,6 +236,7 @@ impl LoopTiming {
             overruns: self.overruns.load(Relaxed),
             missed: self.missed.load(Relaxed),
             max_jitter: self.max_jitter.load(Relaxed),
+            anomalies: self.anomalies.load(Relaxed),
         }
     }
 }
@@ -229,11 +249,16 @@ impl Default for LoopTiming {
 
 /// The one writer of a [`LoopTiming`]. It keeps its own copy of the counters
 /// and the state between ticks, so it never reads back what it published.
+///
+/// A release is the update event that makes a tick due. The tick starts once
+/// its interrupt runs, [`Tick::latency`] later.
 pub struct Recorder<'a> {
     timing: &'a LoopTiming,
     counts: Snapshot,
     last_latency: u32,
     last_release_us: u32,
+    /// Whether the last tick was an anomaly set aside as a glitch.
+    stray: bool,
 }
 
 impl Recorder<'_> {
@@ -248,20 +273,28 @@ impl Recorder<'_> {
         let release_us = tick.start_us.wrapping_sub(latency_us as u32);
 
         let counts = &mut self.counts;
+        let mut resync = true;
         if counts.ticks > 0 {
             let elapsed = release_us.wrapping_sub(self.last_release_us);
-            // A release before the last one wraps elapsed, so the rounding
-            // wraps too rather than overflow.
-            let periods = elapsed.wrapping_add(PERIOD_US / 2) / PERIOD_US;
-            if periods > 1 {
-                counts.missed = counts.missed.wrapping_add(periods - 1);
+            if elapsed.cast_signed() < 0 {
+                counts.anomalies = counts.anomalies.wrapping_add(1);
+                resync = self.stray;
+                self.stray = !self.stray;
             } else {
-                let jitter = tick.latency.abs_diff(self.last_latency);
-                counts.max_jitter = counts.max_jitter.max(jitter);
+                self.stray = false;
+                let periods = (elapsed + PERIOD_US / 2) / PERIOD_US;
+                if periods > 1 {
+                    counts.missed = counts.missed.wrapping_add(periods - 1);
+                } else {
+                    let jitter = tick.latency.abs_diff(self.last_latency);
+                    counts.max_jitter = counts.max_jitter.max(jitter);
+                }
             }
         }
-        self.last_latency = tick.latency;
-        self.last_release_us = release_us;
+        if resync {
+            self.last_latency = tick.latency;
+            self.last_release_us = release_us;
+        }
 
         if tick.overran {
             counts.overruns = counts.overruns.wrapping_add(1);
@@ -272,6 +305,7 @@ impl Recorder<'_> {
         timing.overruns.store(counts.overruns, Relaxed);
         timing.missed.store(counts.missed, Relaxed);
         timing.max_jitter.store(counts.max_jitter, Relaxed);
+        timing.anomalies.store(counts.anomalies, Relaxed);
         timing.ticks.store(counts.ticks, Relaxed);
         counts.ticks
     }
@@ -353,7 +387,8 @@ mod tests {
                 ticks: 3,
                 overruns: 2,
                 missed: 0,
-                max_jitter: 8_000 - 4
+                max_jitter: 8_000 - 4,
+                anomalies: 0,
             }
         );
     }
@@ -384,13 +419,26 @@ mod tests {
     }
 
     #[test]
-    fn copes_with_a_release_before_the_last() {
+    fn sets_aside_one_stray_release() {
         let timing = LoopTiming::new();
         let mut recorder = timing.recorder().unwrap();
+        recorder.record(tick(5_000, 0, false));
         recorder.record(tick(1_000, 0, false));
-        // Should a release ever land before the last, the rounding wraps.
-        recorder.record(tick(999, 0, false));
-        assert_eq!(timing.snapshot().missed, 0);
+        recorder.record(tick(6_000, 0, false));
+        let snapshot = timing.snapshot();
+        assert_eq!((snapshot.missed, snapshot.anomalies), (0, 1));
+    }
+
+    #[test]
+    fn picks_up_after_the_clock_moves_back() {
+        let timing = LoopTiming::new();
+        let mut recorder = timing.recorder().unwrap();
+        recorder.record(tick(5_000, 0, false));
+        recorder.record(tick(1_000, 0, false));
+        recorder.record(tick(2_000, 0, false));
+        recorder.record(tick(3_000, 0, false));
+        let snapshot = timing.snapshot();
+        assert_eq!((snapshot.missed, snapshot.anomalies), (0, 2));
     }
 
     #[test]
@@ -409,7 +457,71 @@ mod tests {
         assert_eq!(shared.updates(), 2);
     }
 
+    /// One tick of a run the recorder should count exactly.
+    #[derive(Clone, Debug)]
+    struct Step {
+        /// Whole periods since the last release. Above one, update events
+        /// were lost.
+        periods: u32,
+        latency: u32,
+        overran: bool,
+    }
+
+    fn step() -> impl Strategy<Value = Step> {
+        (1..=4u32, 0..PERIOD.get(), any::<bool>()).prop_map(|(periods, latency, overran)| Step {
+            periods,
+            latency,
+            overran,
+        })
+    }
+
+    /// When a tick released at `release_us` with this latency starts.
+    fn started(release_us: u32, latency: u32) -> u32 {
+        release_us.wrapping_add(latency * PERIOD_US / PERIOD)
+    }
+
     proptest! {
+        #[test]
+        fn counts_every_tick_lost_and_late(
+            first_us in any::<u32>(),
+            first_latency in 0..PERIOD.get(),
+            steps in vec(step(), 0..64),
+        ) {
+            let timing = LoopTiming::new();
+            let mut recorder = timing.recorder().unwrap();
+            recorder.record(tick(started(first_us, first_latency), first_latency, false));
+
+            let mut expected = Snapshot { ticks: 1, ..Snapshot::default() };
+            let (mut release_us, mut last_latency) = (first_us, first_latency);
+            for step in &steps {
+                release_us = release_us.wrapping_add(step.periods * PERIOD_US);
+                recorder.record(tick(started(release_us, step.latency), step.latency, step.overran));
+                expected.ticks += 1;
+                expected.overruns += u32::from(step.overran);
+                expected.missed += step.periods - 1;
+                if step.periods == 1 {
+                    expected.max_jitter = expected.max_jitter.max(step.latency.abs_diff(last_latency));
+                }
+                last_latency = step.latency;
+            }
+            prop_assert_eq!(timing.snapshot(), expected);
+        }
+
+        #[test]
+        fn sets_aside_a_release_before_the_last(
+            first_us in any::<u32>(),
+            back_us in 1..=i32::MAX as u32,
+            latency in 0..PERIOD.get(),
+        ) {
+            let timing = LoopTiming::new();
+            let mut recorder = timing.recorder().unwrap();
+            recorder.record(tick(first_us, 0, false));
+            recorder.record(tick(started(first_us.wrapping_sub(back_us), latency), latency, false));
+            recorder.record(tick(first_us.wrapping_add(PERIOD_US), 0, false));
+            let snapshot = timing.snapshot();
+            prop_assert_eq!(snapshot, Snapshot { ticks: 3, anomalies: 1, ..Snapshot::default() });
+        }
+
         #[test]
         fn reads_back_every_bit_written(writes in vec(any::<[u32; 3]>(), 1..32)) {
             let shared = SharedAttitude::new();
