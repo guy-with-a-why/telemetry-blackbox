@@ -1,0 +1,26 @@
+# Its own workspace, because cargo-fuzz needs nightly and builds for the host.
+[workspace]
+
+[package]
+name = "firmware-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+firmware = { path = ".." }
+libfuzzer-sys = { version = "0.4", features = ["arbitrary-derive"] }
+
+[[bin]]
+name = "recorder"
+path = "fuzz_targets/recorder.rs"
+test = false
+doc = false
+bench = false
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

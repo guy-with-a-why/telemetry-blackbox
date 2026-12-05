@@ -2,6 +2,8 @@
 # the same versions.
 # Rust is pinned in rust-toolchain.toml. Multipass (snap), Renode, probe-rs
 # and the ClickHouse client are installed by hand; `just bench` checks them.
+# mise.lock pins the sha256 of each download. After changing a tool, refresh
+# it with `mise lock --platform linux-x64`.
 [tools]
 just = "1.59.0"
 d2 = "0.9.0"
@@ -18,3 +20,4 @@ shellcheck = "0.11.0"
 shfmt = "3.14.1"
 zizmor = "1.32.0"
 "github:taiki-e/cargo-llvm-cov" = "0.9.1"
+"github:rust-fuzz/cargo-fuzz" = "0.13.2"

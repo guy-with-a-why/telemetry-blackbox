@@ -1,4 +1,4 @@
-# cargo-deny checks licences, bans and sources for both Rust workspaces, and
+# cargo-deny checks licences, bans and sources for every Rust workspace, and
 # finds this file from firmware/ too. Advisories are OSV-Scanner's job (ADR 7),
 # so every advisory has one record, in osv-scanner.toml, and the advisories
 # check isn't run.

@@ -1,0 +1,10 @@
+# Advisories that don't apply to the fuzz crate.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0110"
+ignoreUntil = 2027-05-14
+reason = """\
+bare-metal is deprecated, not vulnerable: the advisory is informational. \
+It is only in this lockfile because the fuzz crate depends on the \
+firmware, and the fuzz target never builds it for the host. It goes with \
+the same entry in firmware/osv-scanner.toml."""

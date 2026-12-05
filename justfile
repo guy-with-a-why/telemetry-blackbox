@@ -30,9 +30,12 @@ audit:
 # Scan every lockfile for advisories, then check the crates' licences, bans and sources
 vulns:
     osv-scanner scan source --lockfile Cargo.lock --lockfile firmware/Cargo.lock \
-        --lockfile tools/bbcheck/uv.lock --lockfile tools/flight/package-lock.json
+        --lockfile tools/bbcheck/uv.lock --lockfile tools/flight/package-lock.json \
+        --lockfile firmware/fuzz/Cargo.lock
     cargo deny check bans licenses sources
     cd firmware && cargo deny --target thumbv7em-none-eabihf check bans licenses sources
+    cd firmware && cargo deny --manifest-path fuzz/Cargo.toml --config ../deny.toml \
+        --target "$(rustc -vV | sed -n 's/^host: //p')" check bans licenses sources
 
 # Build the docs site into book/: the README becomes its introduction and the
 # flight strip and log come from the issues. The introduction links the strips
@@ -73,6 +76,11 @@ lint:
     cd firmware && cargo fmt --check && cargo clippy --locked -- -D warnings
     cd firmware && cargo clippy --lib --profile test --locked --target "$(rustc -vV | sed -n 's/^host: //p')" -- -D warnings
     cd firmware && cargo deny --target thumbv7em-none-eabihf check bans licenses sources
+    cd firmware && cargo fmt --manifest-path fuzz/Cargo.toml --check
+    cd firmware && cargo clippy --manifest-path fuzz/Cargo.toml --locked \
+        --target "$(rustc -vV | sed -n 's/^host: //p')" -- -D warnings
+    cd firmware && cargo deny --manifest-path fuzz/Cargo.toml --config ../deny.toml \
+        --target "$(rustc -vV | sed -n 's/^host: //p')" check bans licenses sources
     uv run --locked --project tools/bbcheck ruff check tools/bbcheck
 
 # Run the tests and build the firmware
@@ -81,6 +89,15 @@ test:
     cd firmware && cargo build --locked
     cd firmware && cargo test --lib --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
     cd tools/bbcheck && uv run --locked pytest
+
+# The corpus and any crashing input stay under firmware/fuzz/target/.
+
+# Fuzz the loop's recorder with cargo-fuzz on its pinned nightly, e.g. just fuzz 600
+fuzz seconds="60":
+    mkdir -p firmware/fuzz/target/corpus/recorder firmware/fuzz/target/artifacts
+    cd firmware/fuzz && cargo fetch --locked && cargo fuzz run recorder target/corpus/recorder \
+        --target "$(rustc -vV | sed -n 's/^host: //p')" -- \
+        -max_total_time={{ quote(seconds) }} -artifact_prefix=target/artifacts/
 
 # Measure line coverage across the crates, the firmware library and bbcheck,
 # and write an lcov report for each to target/coverage/ for Codecov. bbcheck
