@@ -125,12 +125,12 @@
   "static_analysis_fixed_justification": "Findings are triaged within a week and fixed by the deadlines in SECURITY.md. CodeQL's incomplete-escaping finding was fixed in #172. https://github.com/guy-with-a-why/telemetry-blackbox/pull/172",
   "static_analysis_often_status": "Met",
   "static_analysis_often_justification": "On every pull request, every push to main and every Monday.",
-  "dynamic_analysis_status": "Unmet",
-  "dynamic_analysis_justification": "Not yet. A cargo-fuzz harness comes with the gateway's frame finder, the first parser of untrusted input. https://github.com/guy-with-a-why/telemetry-blackbox/issues/18",
+  "dynamic_analysis_status": "Met",
+  "dynamic_analysis_justification": "cargo-fuzz runs libFuzzer on the firmware's loop timing recorder: 60 s on every pull request that touches the firmware and 10 minutes every Monday on main, which releases are cut from. https://github.com/guy-with-a-why/telemetry-blackbox/blob/main/.github/workflows/fuzz.yml",
   "dynamic_analysis_unsafe_status": "N/A",
   "dynamic_analysis_unsafe_justification": "The software is Rust and Python, both memory-safe. The firmware's two unsafe sites each carry an #[expect] with a reason.",
   "dynamic_analysis_enable_assertions_status": "Met",
   "dynamic_analysis_enable_assertions_justification": "cargo test builds the test profile, which keeps debug assertions and integer overflow checks on.",
   "dynamic_analysis_fixed_status": "N/A",
-  "dynamic_analysis_fixed_justification": "No dynamic analysis runs yet, so it has found nothing to fix."
+  "dynamic_analysis_fixed_justification": "Fuzzing has found no vulnerability so far. One would follow the same triage and deadlines as any other. https://github.com/guy-with-a-why/telemetry-blackbox/blob/main/SECURITY.md"
 }
