@@ -13,6 +13,7 @@
         { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name.value==='gateway' || @.name.value==='pipeline')].version" },
         { "type": "toml", "path": "firmware/Cargo.toml", "jsonpath": "$.package.version" },
         { "type": "toml", "path": "firmware/Cargo.lock", "jsonpath": "$.package[?(@.name.value==='firmware')].version" },
+        { "type": "toml", "path": "firmware/fuzz/Cargo.lock", "jsonpath": "$.package[?(@.name.value==='firmware')].version" },
         { "type": "toml", "path": "tools/bbcheck/pyproject.toml", "jsonpath": "$.project.version" },
         { "type": "toml", "path": "tools/bbcheck/uv.lock", "jsonpath": "$.package[?(@.name.value==='bbcheck')].version" }
       ]
