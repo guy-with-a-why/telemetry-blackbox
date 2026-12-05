@@ -40,7 +40,7 @@ against a model of the counting rules. The corpus and any input that fails stay
 under `firmware/fuzz/target/`. To replay a failure:
 
 ```bash
-cd firmware/fuzz && cargo fuzz run recorder target/artifacts/<file>
+cd firmware/fuzz && cargo fuzz run recorder target/artifacts/<file> -- -artifact_prefix=target/artifacts/
 ```
 
 CI fuzzes for 60 s on a pull request that touches `firmware/` and for 10 minutes
