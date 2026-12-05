@@ -126,7 +126,7 @@
   "static_analysis_often_status": "Met",
   "static_analysis_often_justification": "On every pull request, every push to main and every Monday.",
   "dynamic_analysis_status": "Met",
-  "dynamic_analysis_justification": "cargo-fuzz runs libFuzzer on the firmware's loop timing recorder: 60 s on every pull request that touches the firmware and 10 minutes every Monday on main, which releases are cut from. https://github.com/guy-with-a-why/telemetry-blackbox/blob/main/.github/workflows/fuzz.yml",
+  "dynamic_analysis_justification": "cargo-fuzz runs libFuzzer on one component, the firmware's loop timing recorder: 60 s on every pull request that touches the firmware and 10 minutes every Monday. Releases don't wait for it. The gateway's frame finder becomes the second target in https://github.com/guy-with-a-why/telemetry-blackbox/issues/18. https://github.com/guy-with-a-why/telemetry-blackbox/blob/main/.github/workflows/fuzz.yml",
   "dynamic_analysis_unsafe_status": "N/A",
   "dynamic_analysis_unsafe_justification": "The software is Rust and Python, both memory-safe. The firmware's two unsafe sites each carry an #[expect] with a reason.",
   "dynamic_analysis_enable_assertions_status": "Met",
