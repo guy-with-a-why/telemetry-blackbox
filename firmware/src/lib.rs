@@ -32,7 +32,7 @@ impl Attitude {
     }
 }
 
-/// The latest attitude, for telemetry to read.
+/// The latest finite attitude, for telemetry to read.
 ///
 /// Only the [`AttitudeWriter`] that [`SharedAttitude::writer`] hands out
 /// writes it. A count around each write lets a reader the writer interrupted
@@ -118,7 +118,11 @@ pub struct AttitudeWriter<'a> {
 }
 
 impl AttitudeWriter<'_> {
+    /// Publishes a finite attitude. Any other leaves the last one in place.
     pub fn write(&mut self, attitude: Attitude) {
+        if !attitude.is_finite() {
+            return;
+        }
         let shared = self.shared;
         self.sequence = self.sequence.wrapping_add(1);
         shared.sequence.store(self.sequence, Relaxed);
@@ -320,8 +324,11 @@ impl Recorder<'_> {
 mod tests {
     use proptest::collection::vec;
     use proptest::prelude::*;
+    use std::vec::Vec;
 
     use super::*;
+    use crate::filter::ComplementaryFilter;
+    use crate::imu::{Errors, Imu, ModelImu, Reading};
 
     /// At 16 MHz one period is 16,000 counts, and 16 counts are 1 µs.
     const PERIOD: NonZeroU32 = NonZeroU32::new(16_000).unwrap();
@@ -457,6 +464,24 @@ mod tests {
         assert_eq!(shared.updates(), 2);
     }
 
+    #[test]
+    fn keeps_the_last_good_attitude() {
+        let shared = SharedAttitude::new();
+        let mut writer = shared.writer().unwrap();
+        let mut imu = ModelImu::new(Errors::TYPICAL, 1);
+        let mut filter = ComplementaryFilter::new(0.5);
+        writer.write(filter.update(&imu.read()));
+        let good = shared.read();
+
+        let bad = Reading {
+            gyro: [f32::NAN; 3],
+            ..imu.read()
+        };
+        writer.write(filter.update(&bad));
+        assert_eq!(shared.read(), good);
+        assert_eq!(shared.updates(), 1);
+    }
+
     /// One tick of a run the recorder should count exactly.
     #[derive(Clone, Debug)]
     struct Step {
@@ -523,7 +548,9 @@ mod tests {
         }
 
         #[test]
-        fn reads_back_every_bit_written(writes in vec(any::<[u32; 3]>(), 1..32)) {
+        fn reads_back_every_bit_of_the_last_finite_write(
+            writes in vec(any::<[u32; 3]>(), 1..32),
+        ) {
             let shared = SharedAttitude::new();
             let mut writer = shared.writer().unwrap();
             for &[roll, pitch, yaw] in &writes {
@@ -533,10 +560,14 @@ mod tests {
                     yaw: f32::from_bits(yaw),
                 });
             }
+            let finite: Vec<_> = writes
+                .iter()
+                .filter(|bits| bits.iter().all(|&b| f32::from_bits(b).is_finite()))
+                .collect();
             let read = shared.read();
             let bits = [read.roll, read.pitch, read.yaw].map(f32::to_bits);
-            prop_assert_eq!(&bits, writes.last().unwrap());
-            prop_assert_eq!(shared.updates() as usize, writes.len());
+            prop_assert_eq!(bits, finite.last().map_or([0; 3], |&&last| last));
+            prop_assert_eq!(shared.updates() as usize, finite.len());
         }
     }
 
