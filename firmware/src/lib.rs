@@ -9,6 +9,9 @@ use core::num::NonZeroU32;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Acquire, Ordering::Relaxed};
 use core::sync::atomic::{Ordering::Release, fence};
 
+use filter::ComplementaryFilter;
+use imu::Reading;
+
 pub mod filter;
 pub mod imu;
 mod maths;
@@ -84,7 +87,6 @@ impl SharedAttitude {
         Some(AttitudeWriter {
             shared: self,
             sequence: 0,
-            resets: 0,
         })
     }
 
@@ -110,7 +112,7 @@ impl SharedAttitude {
         self.sequence.load(Relaxed) / 2
     }
 
-    /// Filter resets so far.
+    /// Filter resets, as of the last one.
     pub fn resets(&self) -> u32 {
         self.resets.load(Relaxed)
     }
@@ -126,18 +128,10 @@ impl Default for SharedAttitude {
 pub struct AttitudeWriter<'a> {
     shared: &'a SharedAttitude,
     sequence: u32,
-    resets: u32,
 }
 
 impl AttitudeWriter<'_> {
-    /// Publishes a finite attitude. Any other leaves the last one in place and
-    /// counts a reset.
     pub fn write(&mut self, attitude: Attitude) {
-        if !attitude.is_finite() {
-            self.resets = self.resets.wrapping_add(1);
-            self.shared.resets.store(self.resets, Relaxed);
-            return;
-        }
         let shared = self.shared;
         self.sequence = self.sequence.wrapping_add(1);
         shared.sequence.store(self.sequence, Relaxed);
@@ -147,6 +141,26 @@ impl AttitudeWriter<'_> {
         shared.yaw.store(attitude.yaw.to_bits(), Relaxed);
         self.sequence = self.sequence.wrapping_add(1);
         shared.sequence.store(self.sequence, Release);
+    }
+
+    pub fn set_resets(&mut self, resets: u32) {
+        self.shared.resets.store(resets, Relaxed);
+    }
+}
+
+/// Folds one reading into the filter and publishes the estimate if it's
+/// finite. Otherwise the last finite one stays, and the filter's resets are
+/// published instead.
+pub fn update_attitude(
+    filter: &mut ComplementaryFilter,
+    reading: &Reading,
+    writer: &mut AttitudeWriter<'_>,
+) {
+    let estimate = filter.update(reading);
+    if estimate.is_finite() {
+        writer.write(estimate);
+    } else {
+        writer.set_resets(filter.resets());
     }
 }
 
@@ -339,11 +353,9 @@ impl Recorder<'_> {
 mod tests {
     use proptest::collection::vec;
     use proptest::prelude::*;
-    use std::vec::Vec;
 
     use super::*;
-    use crate::filter::ComplementaryFilter;
-    use crate::imu::{Errors, Imu, ModelImu, Reading};
+    use crate::imu::{Errors, Imu, ModelImu};
 
     /// At 16 MHz one period is 16,000 counts, and 16 counts are 1 µs.
     const PERIOD: NonZeroU32 = NonZeroU32::new(16_000).unwrap();
@@ -485,19 +497,19 @@ mod tests {
         let mut writer = shared.writer().unwrap();
         let mut imu = ModelImu::new(Errors::TYPICAL, 1);
         let mut filter = ComplementaryFilter::new(0.5);
-        writer.write(filter.update(&imu.read()));
+        update_attitude(&mut filter, &imu.read(), &mut writer);
         let good = shared.read();
 
         let bad = Reading {
             gyro: [f32::NAN; 3],
             ..imu.read()
         };
-        writer.write(filter.update(&bad));
+        update_attitude(&mut filter, &bad, &mut writer);
         assert_eq!(shared.read(), good);
         assert_eq!(shared.updates(), 1);
         assert_eq!(shared.resets(), 1);
 
-        writer.write(filter.update(&imu.read()));
+        update_attitude(&mut filter, &imu.read(), &mut writer);
         assert_eq!(shared.updates(), 2);
         assert_eq!(shared.resets(), 1);
     }
@@ -568,9 +580,7 @@ mod tests {
         }
 
         #[test]
-        fn reads_back_every_bit_of_the_last_finite_write(
-            writes in vec(any::<[u32; 3]>(), 1..32),
-        ) {
+        fn reads_back_every_bit_written(writes in vec(any::<[u32; 3]>(), 1..32)) {
             let shared = SharedAttitude::new();
             let mut writer = shared.writer().unwrap();
             for &[roll, pitch, yaw] in &writes {
@@ -580,15 +590,10 @@ mod tests {
                     yaw: f32::from_bits(yaw),
                 });
             }
-            let finite: Vec<_> = writes
-                .iter()
-                .filter(|bits| bits.iter().all(|&b| f32::from_bits(b).is_finite()))
-                .collect();
             let read = shared.read();
             let bits = [read.roll, read.pitch, read.yaw].map(f32::to_bits);
-            prop_assert_eq!(bits, finite.last().map_or([0; 3], |&&last| last));
-            prop_assert_eq!(shared.updates() as usize, finite.len());
-            prop_assert_eq!(shared.resets() as usize, writes.len() - finite.len());
+            prop_assert_eq!(&bits, writes.last().unwrap());
+            prop_assert_eq!(shared.updates() as usize, writes.len());
         }
     }
 
