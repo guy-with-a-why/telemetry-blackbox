@@ -35,6 +35,14 @@ impl Attitude {
     }
 }
 
+/// An attitude and how many writes had published one when it was read.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Published {
+    pub attitude: Attitude,
+    /// It wraps after 2³¹.
+    pub updates: u32,
+}
+
 /// The latest finite attitude, for telemetry to read.
 ///
 /// Only the [`AttitudeWriter`] that [`SharedAttitude::writer`] hands out
@@ -90,8 +98,9 @@ impl SharedAttitude {
         })
     }
 
-    /// The latest attitude, never one half-written.
-    pub fn read(&self) -> Attitude {
+    /// The latest attitude, never one half-written, with the write that
+    /// published it.
+    pub fn read(&self) -> Published {
         loop {
             let before = self.sequence.load(Acquire);
             let attitude = Attitude {
@@ -101,7 +110,10 @@ impl SharedAttitude {
             };
             fence(Acquire);
             if before.is_multiple_of(2) && self.sequence.load(Relaxed) == before {
-                return attitude;
+                return Published {
+                    attitude,
+                    updates: before / 2,
+                };
             }
             core::hint::spin_loop();
         }
@@ -478,7 +490,7 @@ mod tests {
     #[test]
     fn reads_the_latest_attitude() {
         let shared = SharedAttitude::new();
-        assert_eq!(shared.read(), Attitude::default());
+        assert_eq!(shared.read().attitude, Attitude::default());
         let mut writer = shared.writer().unwrap();
         let attitude = Attitude {
             roll: 0.1,
@@ -487,8 +499,13 @@ mod tests {
         };
         writer.write(Attitude::default());
         writer.write(attitude);
-        assert_eq!(shared.read(), attitude);
-        assert_eq!(shared.updates(), 2);
+        assert_eq!(
+            shared.read(),
+            Published {
+                attitude,
+                updates: 2
+            }
+        );
     }
 
     #[test]
@@ -498,14 +515,14 @@ mod tests {
         let mut imu = ModelImu::new(Errors::TYPICAL, 1);
         let mut filter = ComplementaryFilter::new(0.5);
         update_attitude(&mut filter, &imu.read(), &mut writer);
-        let good = shared.read();
+        let good = shared.read().attitude;
 
         let bad = Reading {
             gyro: [f32::NAN; 3],
             ..imu.read()
         };
         update_attitude(&mut filter, &bad, &mut writer);
-        assert_eq!(shared.read(), good);
+        assert_eq!(shared.read().attitude, good);
         assert_eq!(shared.updates(), 1);
         assert_eq!(shared.resets(), 1);
 
@@ -590,7 +607,7 @@ mod tests {
                     yaw: f32::from_bits(yaw),
                 });
             }
-            let read = shared.read();
+            let read = shared.read().attitude;
             let bits = [read.roll, read.pitch, read.yaw].map(f32::to_bits);
             prop_assert_eq!(&bits, writes.last().unwrap());
             prop_assert_eq!(shared.updates() as usize, writes.len());
@@ -621,9 +638,10 @@ mod tests {
                 }
             });
             for _ in 0..200_000 {
-                let attitude = shared.read();
+                let Published { attitude, updates } = shared.read();
                 assert_eq!(attitude.roll, attitude.pitch);
                 assert_eq!(attitude.roll, attitude.yaw);
+                assert_eq!(attitude.roll, updates.saturating_sub(1) as f32);
             }
         });
     }
