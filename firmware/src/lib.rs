@@ -517,16 +517,20 @@ mod tests {
         update_attitude(&mut filter, &imu.read(), &mut writer);
         let good = shared.read().attitude;
 
-        let bad = Reading {
-            gyro: [f32::NAN; 3],
-            ..imu.read()
-        };
-        update_attitude(&mut filter, &bad, &mut writer);
-        assert_eq!(shared.read().attitude, good);
-        assert_eq!(shared.updates(), 1);
-        assert_eq!(shared.resets(), 1);
+        // NaN gravity spoils the blend and the measurement, so two in a row
+        // are one reset.
+        for _ in 0..2 {
+            let mut bad = imu.read();
+            bad.accel[0] = f32::NAN;
+            update_attitude(&mut filter, &bad, &mut writer);
+            assert_eq!(shared.read().attitude, good);
+            assert_eq!(shared.updates(), 1);
+            assert_eq!(shared.resets(), 1);
+        }
 
         update_attitude(&mut filter, &imu.read(), &mut writer);
+        let recovered = shared.read().attitude;
+        assert!(recovered.is_finite() && recovered != good);
         assert_eq!(shared.updates(), 2);
         assert_eq!(shared.resets(), 1);
     }
