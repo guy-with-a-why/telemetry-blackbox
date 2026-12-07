@@ -46,6 +46,9 @@ pub struct SharedAttitude {
     roll: AtomicU32,
     pitch: AtomicU32,
     yaw: AtomicU32,
+    /// Estimates refused as not finite, each of which resets the filter on the
+    /// next tick. It wraps after 2³².
+    resets: AtomicU32,
     /// Whether the writer has been handed out.
     taken: AtomicBool,
 }
@@ -57,6 +60,7 @@ const _: () = {
     assert!(offset_of!(SharedAttitude, roll) == 4);
     assert!(offset_of!(SharedAttitude, pitch) == 8);
     assert!(offset_of!(SharedAttitude, yaw) == 12);
+    assert!(offset_of!(SharedAttitude, resets) == 16);
 };
 
 impl SharedAttitude {
@@ -67,6 +71,7 @@ impl SharedAttitude {
             roll: AtomicU32::new(0),
             pitch: AtomicU32::new(0),
             yaw: AtomicU32::new(0),
+            resets: AtomicU32::new(0),
             taken: AtomicBool::new(false),
         }
     }
@@ -79,6 +84,7 @@ impl SharedAttitude {
         Some(AttitudeWriter {
             shared: self,
             sequence: 0,
+            resets: 0,
         })
     }
 
@@ -103,6 +109,11 @@ impl SharedAttitude {
     pub fn updates(&self) -> u32 {
         self.sequence.load(Relaxed) / 2
     }
+
+    /// Filter resets so far.
+    pub fn resets(&self) -> u32 {
+        self.resets.load(Relaxed)
+    }
 }
 
 impl Default for SharedAttitude {
@@ -115,12 +126,16 @@ impl Default for SharedAttitude {
 pub struct AttitudeWriter<'a> {
     shared: &'a SharedAttitude,
     sequence: u32,
+    resets: u32,
 }
 
 impl AttitudeWriter<'_> {
-    /// Publishes a finite attitude. Any other leaves the last one in place.
+    /// Publishes a finite attitude. Any other leaves the last one in place and
+    /// counts a reset.
     pub fn write(&mut self, attitude: Attitude) {
         if !attitude.is_finite() {
+            self.resets = self.resets.wrapping_add(1);
+            self.shared.resets.store(self.resets, Relaxed);
             return;
         }
         let shared = self.shared;
@@ -480,6 +495,11 @@ mod tests {
         writer.write(filter.update(&bad));
         assert_eq!(shared.read(), good);
         assert_eq!(shared.updates(), 1);
+        assert_eq!(shared.resets(), 1);
+
+        writer.write(filter.update(&imu.read()));
+        assert_eq!(shared.updates(), 2);
+        assert_eq!(shared.resets(), 1);
     }
 
     /// One tick of a run the recorder should count exactly.
@@ -568,6 +588,7 @@ mod tests {
             let bits = [read.roll, read.pitch, read.yaw].map(f32::to_bits);
             prop_assert_eq!(bits, finite.last().map_or([0; 3], |&&last| last));
             prop_assert_eq!(shared.updates() as usize, finite.len());
+            prop_assert_eq!(shared.resets() as usize, writes.len() - finite.len());
         }
     }
 
