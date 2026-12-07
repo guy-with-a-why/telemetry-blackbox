@@ -616,6 +616,38 @@ mod tests {
             prop_assert_eq!(&bits, writes.last().unwrap());
             prop_assert_eq!(shared.updates() as usize, writes.len());
         }
+
+        #[test]
+        fn publishes_only_finite_attitudes(
+            seed in any::<u32>(),
+            spoilt in vec(prop_oneof![3 => Just(None), 1 => (0..3usize, 0..3usize).prop_map(Some)], 1..256),
+        ) {
+            let shared = SharedAttitude::new();
+            let mut writer = shared.writer().unwrap();
+            let mut imu = ModelImu::new(Errors::TYPICAL, seed);
+            let mut filter = ComplementaryFilter::new(0.5);
+
+            // The filter blends only from a finite estimate. A NaN gyro spoils
+            // the blend but not a measurement, and any other NaN spoils both.
+            let (mut estimating, mut updates, mut resets) = (false, 0, 0);
+            for &nan in &spoilt {
+                let mut reading = imu.read();
+                let finite = match nan {
+                    None => true,
+                    Some((sensor, axis)) => {
+                        [&mut reading.accel, &mut reading.gyro, &mut reading.mag][sensor][axis] = f32::NAN;
+                        sensor == 1 && !estimating
+                    }
+                };
+                update_attitude(&mut filter, &reading, &mut writer);
+                resets += u32::from(estimating && !finite);
+                updates += u32::from(finite);
+                estimating = finite;
+                prop_assert!(shared.read().attitude.is_finite());
+            }
+            prop_assert_eq!(shared.updates(), updates);
+            prop_assert_eq!(shared.resets(), resets);
+        }
     }
 
     #[test]
