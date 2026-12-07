@@ -57,8 +57,8 @@ pub struct SharedAttitude {
     roll: AtomicU32,
     pitch: AtomicU32,
     yaw: AtomicU32,
-    /// Estimates refused as not finite, each of which resets the filter on the
-    /// next tick. It wraps after 2³².
+    /// The filter's resets, as the loop last published them. It wraps after
+    /// 2³².
     resets: AtomicU32,
     /// Whether the writer has been handed out.
     taken: AtomicBool,
