@@ -58,8 +58,8 @@ The control loop toggles the board's green LED every 500 ticks, and Renode
 logs each change. `runMacro $timing` at the monitor prompt prints the ticks,
 overruns, missed ticks, worst jitter and anomalies so far.
 `runMacro $attitude` prints the latest roll, pitch and yaw the loop estimated
-from its modelled IMU, and how many ticks have updated them. Type `quit` to
-stop it.
+from its modelled IMU, how many ticks have updated them and how often the
+filter has reset. Type `quit` to stop it.
 
 ## Docs and diagrams
 
