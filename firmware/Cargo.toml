@@ -26,7 +26,6 @@ embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "execu
 # reset flags.
 embassy-stm32 = { version = "0.6.0", features = ["stm32f407vg", "rt", "time-driver-tim2", "unstable-pac"] }
 embassy-time = "0.5.1"
-panic-halt = "1.0.0"
 
 [features]
 # Overflows the stack once the blue button is pressed. `just drill stack`

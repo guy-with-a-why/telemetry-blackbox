@@ -21,10 +21,10 @@ use firmware::record::{BootReport, FaultRecord};
 use firmware::{
     AttitudeWriter, LOOP_HZ, LoopTiming, Recorder, SharedAttitude, Tick, update_attitude,
 };
-use panic_halt as _;
 
 #[cfg(feature = "stack-drill")]
 mod drill;
+mod failure;
 
 /// The loop's timing, for telemetry to read. Only the control loop's
 /// recorder writes it. The name isn't mangled, so Renode's monitor can find it.
@@ -49,6 +49,15 @@ unsafe extern "C" {
 
 // memory.x gives the record exactly this many bytes.
 const _: () = assert!(size_of::<FaultRecord>() == 104);
+
+#[expect(unsafe_code, reason = "the linker, not Rust, defines these")]
+unsafe extern "C" {
+    /// The lowest address the stack may use. Under flip-link that's the start
+    /// of RAM.
+    safe static _stack_end: u8;
+    /// The top of the stack, where it starts.
+    safe static _stack_start: u8;
+}
 
 /// What boot found in `FAULT_RECORD` and `RCC_CSR`, for telemetry to send.
 /// Unmangled, like `LOOP_TIMING`.
@@ -167,12 +176,6 @@ async fn main(_spawner: embassy_executor::Spawner) {
 /// Puts a no-access MPU region at the bottom of the stack, so an overflow
 /// faults before it leaves the stack.
 fn guard_stack(mpu: &cortex_m::peripheral::MPU) {
-    #[expect(unsafe_code, reason = "the linker, not Rust, defines the symbol")]
-    unsafe extern "C" {
-        // The lowest address the stack may use. Under flip-link that's the
-        // start of RAM.
-        static _stack_end: u8;
-    }
     let base = guard_base((&raw const _stack_end).addr() as u32);
     #[expect(unsafe_code, reason = "a wrong MPU region can fault any access")]
     // SAFETY: region 0 covers only the bottom of the stack, and the default
