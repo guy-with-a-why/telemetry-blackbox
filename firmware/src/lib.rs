@@ -47,9 +47,11 @@ pub struct Published {
 ///
 /// Only the [`AttitudeWriter`] that [`SharedAttitude::writer`] hands out
 /// writes it. A count around each write lets a reader the writer interrupted
-/// see the torn copy and read again. Read it only from code the writer can
-/// preempt, or a reader would wait on a write that never finishes. The fields
-/// stay in this order, so a debugger or Renode can read them at fixed offsets.
+/// see the torn copy and read again. [`read`](Self::read) waits for a write to
+/// finish, so call it only from code the writer can preempt. Code that can
+/// preempt the writer, such as a fault handler, calls
+/// [`try_read`](Self::try_read). The fields stay in this order, so a debugger
+/// or Renode can read them at fixed offsets.
 #[repr(C)]
 pub struct SharedAttitude {
     /// Odd while a write is under way. Halved, it counts the writes.
@@ -102,21 +104,27 @@ impl SharedAttitude {
     /// published it.
     pub fn read(&self) -> Published {
         loop {
-            let before = self.sequence.load(Acquire);
-            let attitude = Attitude {
-                roll: f32::from_bits(self.roll.load(Relaxed)),
-                pitch: f32::from_bits(self.pitch.load(Relaxed)),
-                yaw: f32::from_bits(self.yaw.load(Relaxed)),
-            };
-            fence(Acquire);
-            if before.is_multiple_of(2) && self.sequence.load(Relaxed) == before {
-                return Published {
-                    attitude,
-                    updates: before / 2,
-                };
+            if let Some(published) = self.try_read() {
+                return published;
             }
             core::hint::spin_loop();
         }
+    }
+
+    /// The latest attitude, or `None` if a write was under way. It never
+    /// waits, because a caller that preempted the writer would wait forever.
+    pub fn try_read(&self) -> Option<Published> {
+        let before = self.sequence.load(Acquire);
+        let attitude = Attitude {
+            roll: f32::from_bits(self.roll.load(Relaxed)),
+            pitch: f32::from_bits(self.pitch.load(Relaxed)),
+            yaw: f32::from_bits(self.yaw.load(Relaxed)),
+        };
+        fence(Acquire);
+        (before.is_multiple_of(2) && self.sequence.load(Relaxed) == before).then_some(Published {
+            attitude,
+            updates: before / 2,
+        })
     }
 
     /// Writes so far. It wraps after 2³¹.
@@ -509,6 +517,29 @@ mod tests {
     }
 
     #[test]
+    fn gives_up_while_a_write_is_under_way() {
+        let shared = SharedAttitude::new();
+        let mut writer = shared.writer().unwrap();
+        let attitude = Attitude {
+            roll: 0.1,
+            pitch: -0.2,
+            yaw: 3.0,
+        };
+        writer.write(attitude);
+        let published = Published {
+            attitude,
+            updates: 1,
+        };
+        assert_eq!(shared.try_read(), Some(published));
+
+        // A writer stopped between its two counts leaves the count odd.
+        shared.sequence.store(3, Relaxed);
+        assert_eq!(shared.try_read(), None);
+        shared.sequence.store(2, Relaxed);
+        assert_eq!(shared.try_read(), Some(published));
+    }
+
+    #[test]
     fn keeps_the_last_good_attitude() {
         let shared = SharedAttitude::new();
         let mut writer = shared.writer().unwrap();
@@ -674,10 +705,14 @@ mod tests {
                 }
             });
             for _ in 0..200_000 {
-                let Published { attitude, updates } = shared.read();
-                assert_eq!(attitude.roll, attitude.pitch);
-                assert_eq!(attitude.roll, attitude.yaw);
-                assert_eq!(attitude.roll, updates.saturating_sub(1) as f32);
+                let read = shared.read();
+                for Published { attitude, updates } in
+                    [Some(read), shared.try_read()].into_iter().flatten()
+                {
+                    assert_eq!(attitude.roll, attitude.pitch);
+                    assert_eq!(attitude.roll, attitude.yaw);
+                    assert_eq!(attitude.roll, updates.saturating_sub(1) as f32);
+                }
             }
         });
     }
