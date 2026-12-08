@@ -18,3 +18,22 @@ timer3:
 
 timer5:
     frequency: 16000000
+
+// CCM RAM at 0x1000_0000, which the platform leaves out. The fault record
+// lives there (#201). Renode zeroes its RAM on every reset, but silicon keeps
+// it, so this model keeps every word through a reset as the chip does. Only
+// word accesses are modelled, and the firmware makes no others here.
+ccm: Python.PythonPeripheral @ sysbus 0x10000000
+    size: 0x10000
+    initable: true
+    script: '''
+if request.IsInit:
+    try:
+        words
+    except NameError:
+        words = {}
+elif request.IsRead:
+    request.Value = words.get(request.Offset, 0)
+elif request.IsWrite:
+    words[request.Offset] = request.Value
+'''
