@@ -19,6 +19,7 @@
   - [Weight and balance: what sits where on the F407](blog/2026-11-27-weight-and-balance.md)
   - [Walkaround: a defensive review before the firmware grows](blog/2026-11-28-walkaround.md)
   - [You have control: one owner for the loop](blog/2026-11-29-you-have-control.md)
+  - [Crash-survivable memory: every fault resets with a record](blog/2026-12-08-crash-survivable-memory.md)
 - [Airworthiness directives](directives/README.md)
 - [Decisions](adr/README.md)
   - [0002. kubeadm](adr/0002-kubeadm.md)
