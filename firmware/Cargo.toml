@@ -38,6 +38,9 @@ stack-drill = ["drill"]
 fault-drill = ["drill"]
 # Panics once the blue button is pressed.
 panic-drill = ["drill"]
+# Masks every interrupt for good once the blue button is pressed, so the loop
+# stops feeding the watchdog.
+stall-drill = ["drill"]
 
 # The tests never fork or time out a case, so proptest leaves out the crates
 # that do.
