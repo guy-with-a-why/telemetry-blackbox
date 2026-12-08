@@ -18,7 +18,7 @@ runMacro $reset
 
 # `runMacro $timing` prints how well the control loop keeps its deadline.
 macro timing "include @renode/timing.py"
-# `runMacro $attitude` prints the latest roll, pitch and yaw.
+# `runMacro $attitude` prints the latest attitude and the filter's resets.
 macro attitude "include @renode/attitude.py"
 
 # Log each time the green LED changes state.

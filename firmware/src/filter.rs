@@ -11,6 +11,8 @@ pub struct ComplementaryFilter {
     /// The share of the gyro's estimate each tick keeps.
     gain: f32,
     attitude: Option<Attitude>,
+    /// Finite estimates lost to a reading. It wraps after 2³².
+    resets: u32,
 }
 
 impl ComplementaryFilter {
@@ -20,6 +22,7 @@ impl ComplementaryFilter {
         Self {
             gain: time_constant_s / (time_constant_s + DT),
             attitude: None,
+            resets: 0,
         }
     }
 
@@ -27,11 +30,23 @@ impl ComplementaryFilter {
     /// or the first after a non-finite estimate, sets the attitude outright.
     pub fn update(&mut self, reading: &Reading) -> Attitude {
         let attitude = match self.attitude {
-            Some(last) if last.is_finite() => self.blend(last, reading),
+            Some(last) if last.is_finite() => {
+                let attitude = self.blend(last, reading);
+                if !attitude.is_finite() {
+                    self.resets = self.resets.wrapping_add(1);
+                }
+                attitude
+            }
             _ => measure(reading),
         };
         self.attitude = Some(attitude);
         attitude
+    }
+
+    /// Finite estimates lost to a reading so far. The next finite reading
+    /// starts again from scratch.
+    pub fn resets(&self) -> u32 {
+        self.resets
     }
 
     fn blend(&self, last: Attitude, reading: &Reading) -> Attitude {
@@ -258,7 +273,17 @@ mod tests {
         let mut bad = still(truth);
         bad.gyro[0] = f32::NAN;
         assert!(!filter.update(&bad).is_finite());
+        assert_eq!(filter.resets(), 1);
         assert!(as_measured(filter.update(&still(truth)), truth));
+    }
+
+    #[test]
+    fn counts_no_reset_without_an_estimate() {
+        let mut filter = ComplementaryFilter::new(TIME_CONSTANT_S);
+        let mut bad = still(Attitude::default());
+        bad.accel[0] = f32::NAN;
+        assert!(!filter.update(&bad).is_finite());
+        assert_eq!(filter.resets(), 0);
     }
 
     #[test]

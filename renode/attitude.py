@@ -2,7 +2,8 @@
 # `runMacro $attitude`.
 #
 # The fields are ATTITUDE's in order: a count that is odd mid-write and counts
-# writes when halved, then roll, pitch and yaw as f32 bits.
+# writes when halved, then roll, pitch and yaw as f32 bits, then the filter's
+# resets.
 
 import math
 import struct
@@ -24,8 +25,8 @@ for attempt in range(10):
     before = word(0)
     roll, pitch, yaw = degrees(1), degrees(2), degrees(3)
     if before % 2 == 0 and word(0) == before:
-        print("updates %d, roll %.2f deg, pitch %.2f deg, yaw %.2f deg"
-              % (before // 2, roll, pitch, yaw))
+        print("updates %d, roll %.2f deg, pitch %.2f deg, yaw %.2f deg, resets %d"
+              % (before // 2, roll, pitch, yaw, word(4)))
         break
 else:
     print("ATTITUDE is mid-write; run the machine on and try again")

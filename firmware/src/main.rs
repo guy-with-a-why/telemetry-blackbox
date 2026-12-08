@@ -14,7 +14,9 @@ use embassy_stm32::time::Hertz;
 use embassy_stm32::timer::low_level::{RoundTo, Timer};
 use firmware::filter::ComplementaryFilter;
 use firmware::imu::{Errors, Imu, ModelImu};
-use firmware::{AttitudeWriter, LOOP_HZ, LoopTiming, Recorder, SharedAttitude, Tick};
+use firmware::{
+    AttitudeWriter, LOOP_HZ, LoopTiming, Recorder, SharedAttitude, Tick, update_attitude,
+};
 use panic_halt as _;
 
 /// The loop's timing, for telemetry to read. Only the control loop's
@@ -154,8 +156,11 @@ fn TIM3() {
         w.set_uif(false);
     });
 
-    let estimate = control.filter.update(&control.imu.read());
-    control.attitude.write(estimate);
+    update_attitude(
+        &mut control.filter,
+        &control.imu.read(),
+        &mut control.attitude,
+    );
 
     // The LED blinks at 1 Hz to show the loop is alive.
     if control.recorder.ticks().is_multiple_of(LOOP_HZ / 2) {

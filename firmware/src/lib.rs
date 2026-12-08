@@ -9,6 +9,9 @@ use core::num::NonZeroU32;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Acquire, Ordering::Relaxed};
 use core::sync::atomic::{Ordering::Release, fence};
 
+use filter::ComplementaryFilter;
+use imu::Reading;
+
 pub mod filter;
 pub mod imu;
 mod maths;
@@ -32,7 +35,15 @@ impl Attitude {
     }
 }
 
-/// The latest attitude, for telemetry to read.
+/// An attitude and how many writes had published one when it was read.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Published {
+    pub attitude: Attitude,
+    /// It wraps after 2³¹.
+    pub updates: u32,
+}
+
+/// The latest finite attitude, for telemetry to read.
 ///
 /// Only the [`AttitudeWriter`] that [`SharedAttitude::writer`] hands out
 /// writes it. A count around each write lets a reader the writer interrupted
@@ -46,6 +57,9 @@ pub struct SharedAttitude {
     roll: AtomicU32,
     pitch: AtomicU32,
     yaw: AtomicU32,
+    /// The filter's resets, as the loop last published them. It wraps after
+    /// 2³².
+    resets: AtomicU32,
     /// Whether the writer has been handed out.
     taken: AtomicBool,
 }
@@ -57,6 +71,7 @@ const _: () = {
     assert!(offset_of!(SharedAttitude, roll) == 4);
     assert!(offset_of!(SharedAttitude, pitch) == 8);
     assert!(offset_of!(SharedAttitude, yaw) == 12);
+    assert!(offset_of!(SharedAttitude, resets) == 16);
 };
 
 impl SharedAttitude {
@@ -67,6 +82,7 @@ impl SharedAttitude {
             roll: AtomicU32::new(0),
             pitch: AtomicU32::new(0),
             yaw: AtomicU32::new(0),
+            resets: AtomicU32::new(0),
             taken: AtomicBool::new(false),
         }
     }
@@ -82,8 +98,9 @@ impl SharedAttitude {
         })
     }
 
-    /// The latest attitude, never one half-written.
-    pub fn read(&self) -> Attitude {
+    /// The latest attitude, never one half-written, with the write that
+    /// published it.
+    pub fn read(&self) -> Published {
         loop {
             let before = self.sequence.load(Acquire);
             let attitude = Attitude {
@@ -93,7 +110,10 @@ impl SharedAttitude {
             };
             fence(Acquire);
             if before.is_multiple_of(2) && self.sequence.load(Relaxed) == before {
-                return attitude;
+                return Published {
+                    attitude,
+                    updates: before / 2,
+                };
             }
             core::hint::spin_loop();
         }
@@ -102,6 +122,11 @@ impl SharedAttitude {
     /// Writes so far. It wraps after 2³¹.
     pub fn updates(&self) -> u32 {
         self.sequence.load(Relaxed) / 2
+    }
+
+    /// Filter resets, as of the last one.
+    pub fn resets(&self) -> u32 {
+        self.resets.load(Relaxed)
     }
 }
 
@@ -128,6 +153,26 @@ impl AttitudeWriter<'_> {
         shared.yaw.store(attitude.yaw.to_bits(), Relaxed);
         self.sequence = self.sequence.wrapping_add(1);
         shared.sequence.store(self.sequence, Release);
+    }
+
+    pub fn set_resets(&mut self, resets: u32) {
+        self.shared.resets.store(resets, Relaxed);
+    }
+}
+
+/// Folds one reading into the filter and publishes the estimate if it's
+/// finite. Otherwise the last finite one stays, and the filter's resets are
+/// published instead.
+pub fn update_attitude(
+    filter: &mut ComplementaryFilter,
+    reading: &Reading,
+    writer: &mut AttitudeWriter<'_>,
+) {
+    let estimate = filter.update(reading);
+    if estimate.is_finite() {
+        writer.write(estimate);
+    } else {
+        writer.set_resets(filter.resets());
     }
 }
 
@@ -322,6 +367,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::imu::{Errors, Imu, ModelImu};
 
     /// At 16 MHz one period is 16,000 counts, and 16 counts are 1 µs.
     const PERIOD: NonZeroU32 = NonZeroU32::new(16_000).unwrap();
@@ -444,7 +490,7 @@ mod tests {
     #[test]
     fn reads_the_latest_attitude() {
         let shared = SharedAttitude::new();
-        assert_eq!(shared.read(), Attitude::default());
+        assert_eq!(shared.read().attitude, Attitude::default());
         let mut writer = shared.writer().unwrap();
         let attitude = Attitude {
             roll: 0.1,
@@ -453,8 +499,40 @@ mod tests {
         };
         writer.write(Attitude::default());
         writer.write(attitude);
-        assert_eq!(shared.read(), attitude);
+        assert_eq!(
+            shared.read(),
+            Published {
+                attitude,
+                updates: 2
+            }
+        );
+    }
+
+    #[test]
+    fn keeps_the_last_good_attitude() {
+        let shared = SharedAttitude::new();
+        let mut writer = shared.writer().unwrap();
+        let mut imu = ModelImu::new(Errors::TYPICAL, 1);
+        let mut filter = ComplementaryFilter::new(0.5);
+        update_attitude(&mut filter, &imu.read(), &mut writer);
+        let good = shared.read().attitude;
+
+        // NaN gravity spoils the blend and the measurement, so two in a row
+        // are one reset.
+        for _ in 0..2 {
+            let mut bad = imu.read();
+            bad.accel[0] = f32::NAN;
+            update_attitude(&mut filter, &bad, &mut writer);
+            assert_eq!(shared.read().attitude, good);
+            assert_eq!(shared.updates(), 1);
+            assert_eq!(shared.resets(), 1);
+        }
+
+        update_attitude(&mut filter, &imu.read(), &mut writer);
+        let recovered = shared.read().attitude;
+        assert!(recovered.is_finite() && recovered != good);
         assert_eq!(shared.updates(), 2);
+        assert_eq!(shared.resets(), 1);
     }
 
     /// One tick of a run the recorder should count exactly.
@@ -533,10 +611,42 @@ mod tests {
                     yaw: f32::from_bits(yaw),
                 });
             }
-            let read = shared.read();
+            let read = shared.read().attitude;
             let bits = [read.roll, read.pitch, read.yaw].map(f32::to_bits);
             prop_assert_eq!(&bits, writes.last().unwrap());
             prop_assert_eq!(shared.updates() as usize, writes.len());
+        }
+
+        #[test]
+        fn publishes_only_finite_attitudes(
+            seed in any::<u32>(),
+            spoilt in vec(prop_oneof![3 => Just(None), 1 => (0..3usize, 0..3usize).prop_map(Some)], 1..256),
+        ) {
+            let shared = SharedAttitude::new();
+            let mut writer = shared.writer().unwrap();
+            let mut imu = ModelImu::new(Errors::TYPICAL, seed);
+            let mut filter = ComplementaryFilter::new(0.5);
+
+            // The filter blends only from a finite estimate. A NaN gyro spoils
+            // the blend but not a measurement, and any other NaN spoils both.
+            let (mut estimating, mut updates, mut resets) = (false, 0, 0);
+            for &nan in &spoilt {
+                let mut reading = imu.read();
+                let finite = match nan {
+                    None => true,
+                    Some((sensor, axis)) => {
+                        [&mut reading.accel, &mut reading.gyro, &mut reading.mag][sensor][axis] = f32::NAN;
+                        sensor == 1 && !estimating
+                    }
+                };
+                update_attitude(&mut filter, &reading, &mut writer);
+                resets += u32::from(estimating && !finite);
+                updates += u32::from(finite);
+                estimating = finite;
+                prop_assert!(shared.read().attitude.is_finite());
+            }
+            prop_assert_eq!(shared.updates(), updates);
+            prop_assert_eq!(shared.resets(), resets);
         }
     }
 
@@ -564,9 +674,10 @@ mod tests {
                 }
             });
             for _ in 0..200_000 {
-                let attitude = shared.read();
+                let Published { attitude, updates } = shared.read();
                 assert_eq!(attitude.roll, attitude.pitch);
                 assert_eq!(attitude.roll, attitude.yaw);
+                assert_eq!(attitude.roll, updates.saturating_sub(1) as f32);
             }
         });
     }
