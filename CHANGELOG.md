@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/guy-with-a-why/telemetry-blackbox/compare/v0.12.1...v0.12.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **firmware:** keep the last good attitude when the filter resets ([#242](https://github.com/guy-with-a-why/telemetry-blackbox/issues/242)) ([7f53693](https://github.com/guy-with-a-why/telemetry-blackbox/commit/7f5369309d6511ba8edd73b8d5a0ba9717674c8d)), closes [#220](https://github.com/guy-with-a-why/telemetry-blackbox/issues/220)
+
 ## [0.12.1](https://github.com/guy-with-a-why/telemetry-blackbox/compare/v0.12.0...v0.12.1) (2026-12-05)
 
 
