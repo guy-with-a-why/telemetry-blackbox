@@ -43,8 +43,8 @@ if stop == 0:
 elif stop == 1:
     print("last stop: no handler ran (watchdog, lockup, reset pin or probe)")
 elif stop == 2:
-    print("last stop: fault, CFSR 0x%08X, HFSR 0x%08X, MMFAR 0x%08X, BFAR 0x%08X, SP 0x%08X"
-          % tuple(detail[:5]))
+    print("last stop: fault in exception %d, CFSR 0x%08X, HFSR 0x%08X, MMFAR 0x%08X, BFAR 0x%08X, SP 0x%08X"
+          % tuple([record[17]] + detail[:5]))
     if detail[5] == 1:
         print("  stacked PC 0x%08X, LR 0x%08X, xPSR 0x%08X" % tuple(detail[6:9]))
     else:
