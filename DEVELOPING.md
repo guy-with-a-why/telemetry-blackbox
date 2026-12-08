@@ -61,6 +61,17 @@ overruns, missed ticks, worst jitter and anomalies so far.
 from its modelled IMU, how many ticks have updated them and how often the
 filter has reset. Type `quit` to stop it.
 
+## Drills
+
+```bash
+just drill stack   # build with the stack drill and boot it on the simulated board
+```
+
+A drill breaks the firmware on purpose, behind a cargo feature that's off by
+default. `gpioPortA.UserButton Press` at the monitor prompt starts it. The
+stack drill dives down the stack with interrupts masked, 40 bytes a frame,
+until it has crossed `LOOP_TIMING`.
+
 ## Docs and diagrams
 
 ```bash
