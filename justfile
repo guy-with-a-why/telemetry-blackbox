@@ -74,6 +74,7 @@ lint:
     cargo clippy --workspace --all-targets --locked -- -D warnings
     cargo deny check bans licenses sources
     cd firmware && cargo fmt --check && cargo clippy --locked -- -D warnings
+    cd firmware && cargo clippy --locked --all-features -- -D warnings
     cd firmware && cargo clippy --lib --profile test --locked --target "$(rustc -vV | sed -n 's/^host: //p')" -- -D warnings
     cd firmware && cargo deny --target thumbv7em-none-eabihf check bans licenses sources
     cd firmware && cargo fmt --manifest-path fuzz/Cargo.toml --check
@@ -87,6 +88,7 @@ lint:
 test:
     cargo test --workspace --locked
     cd firmware && cargo build --locked
+    cd firmware && cargo build --locked --all-features
     cd firmware && cargo test --lib --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
     cd tools/bbcheck && uv run --locked pytest
 
@@ -173,4 +175,10 @@ kubeconfig server:
 # Build the firmware and boot it on the simulated board; `quit` stops it
 fly:
     cd firmware && cargo build --release --locked
+    renode --console --disable-xwt renode/blackbox.resc
+
+# Build a drill and boot it on the simulated board, e.g. just drill stack;
+# `gpioPortA.UserButton Press` starts it
+drill name:
+    cd firmware && cargo build --release --locked --features {{ quote(name + "-drill") }}
     renode --console --disable-xwt renode/blackbox.resc
