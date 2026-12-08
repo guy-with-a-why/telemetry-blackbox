@@ -70,6 +70,7 @@ model keeps CCM RAM, where the fault record lives, as the chip does. Type
 just drill stack   # overflow the stack into its guard
 just drill fault   # run an undefined instruction
 just drill panic   # panic
+just drill stall   # mask interrupts for good, so the loop stops feeding the watchdog
 ```
 
 A drill breaks the firmware on purpose, behind a cargo feature that's off by
@@ -80,7 +81,10 @@ fault. flip-link puts the stack below the statics, so the dive never reaches
 them.
 
 Every fault and panic saves why to the fault record, then resets the chip.
-After a drill, `runMacro $boot` shows what the last run saved.
+The loop feeds the independent watchdog every tick, and it resets the chip
+100 ms after the loop stops. After a drill, `runMacro $boot` shows what the
+last run saved. A stall leaves no cause, only the mark that the run never
+finished.
 
 ## Docs and diagrams
 
