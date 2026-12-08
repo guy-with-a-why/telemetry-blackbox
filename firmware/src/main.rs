@@ -7,7 +7,11 @@ use core::cell::Cell;
 use core::num::NonZeroU32;
 
 use cortex_m::interrupt::Mutex;
-#[cfg(feature = "stack-drill")]
+#[cfg(any(
+    feature = "stack-drill",
+    feature = "fault-drill",
+    feature = "panic-drill"
+))]
 use embassy_stm32::gpio::{Input, Pull};
 use embassy_stm32::gpio::{Level, Output, Speed};
 use embassy_stm32::interrupt::{self, InterruptExt, Priority};
@@ -22,7 +26,11 @@ use firmware::{
     AttitudeWriter, LOOP_HZ, LoopTiming, Recorder, SharedAttitude, Tick, update_attitude,
 };
 
-#[cfg(feature = "stack-drill")]
+#[cfg(any(
+    feature = "stack-drill",
+    feature = "fault-drill",
+    feature = "panic-drill"
+))]
 mod drill;
 mod failure;
 
@@ -165,11 +173,15 @@ async fn main(_spawner: embassy_executor::Spawner) {
     // From here the interrupt runs the loop, and the executor sleeps until
     // other tasks have work.
 
-    #[cfg(feature = "stack-drill")]
+    #[cfg(any(
+        feature = "stack-drill",
+        feature = "fault-drill",
+        feature = "panic-drill"
+    ))]
     {
         let button = Input::new(p.PA0, Pull::Down);
         drill::wait_for_button(&button).await;
-        drill::dive();
+        drill::run();
     }
 }
 

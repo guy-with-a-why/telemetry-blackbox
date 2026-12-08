@@ -11,10 +11,32 @@ pub async fn wait_for_button(button: &Input<'_>) {
     }
 }
 
+/// Runs the drills this build has. Each that stops the firmware stops it
+/// there, so with several only the first runs.
+pub fn run() {
+    #[cfg(feature = "stack-drill")]
+    dive();
+    #[cfg(feature = "fault-drill")]
+    fault();
+    #[cfg(feature = "panic-drill")]
+    panic_now();
+}
+
+/// Runs an undefined instruction, which faults.
+#[cfg(feature = "fault-drill")]
+fn fault() {
+    cortex_m::asm::udf();
+}
+
+#[cfg(feature = "panic-drill")]
+fn panic_now() {
+    panic!("the panic drill");
+}
+
 /// Dives down the stack with interrupts masked, leaving 16 bytes of `0xAA` in
 /// each frame, until the guard stops it.
 #[cfg(feature = "stack-drill")]
-pub fn dive() {
+fn dive() {
     cortex_m::interrupt::free(|_| descend());
 }
 
