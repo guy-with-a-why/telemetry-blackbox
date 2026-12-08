@@ -10,4 +10,5 @@ output. They fill in as the drills happen, and each one starts from
 | [`control-plane.md`](control-plane.md) | Lose one control plane, then two | Run on 16 Nov 2026 |
 | [`etcd.md`](etcd.md) | Snapshot and restore etcd | Run on 17 Nov 2026 |
 | [`triage.md`](triage.md) | Triage one alert from the Security tab to closed | Run on 20 Nov 2026 |
+| [`stack-drill.md`](stack-drill.md) | Overflow the stack and read why it reset | Run on 8 Dec 2026 |
 | `chaos.md` | Break the pipeline while it streams | To run |

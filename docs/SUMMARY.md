@@ -32,4 +32,5 @@
   - [Lose one control plane, then two](runbooks/control-plane.md)
   - [Snapshot and restore etcd](runbooks/etcd.md)
   - [Triage a vulnerability alert](runbooks/triage.md)
+  - [Overflow the stack and read why it reset](runbooks/stack-drill.md)
 - [Brand](brand/README.md)
