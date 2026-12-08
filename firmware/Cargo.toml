@@ -31,6 +31,10 @@ embassy-time = "0.5.1"
 # Overflows the stack once the blue button is pressed. `just drill stack`
 # boots it.
 stack-drill = []
+# Runs an undefined instruction once the blue button is pressed.
+fault-drill = []
+# Panics once the blue button is pressed.
+panic-drill = []
 
 # The tests never fork or time out a case, so proptest leaves out the crates
 # that do.
