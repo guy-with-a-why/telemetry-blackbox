@@ -149,6 +149,7 @@ just fuzz       # fuzz the loop's timing recorder
 just cluster    # five VMs and a highly available cluster
 just deploy     # Redpanda, ClickHouse, Grafana, gateway and pipeline
 just fly        # boot the firmware in Renode and start streaming
+just drill stack # break the firmware on purpose and read why it reset
 just check      # run bbcheck against ClickHouse
 just docs       # build the docs site into book/
 just audit      # scan the history for secrets
