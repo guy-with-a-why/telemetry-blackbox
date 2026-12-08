@@ -11,9 +11,10 @@ use cortex_m::interrupt::Mutex;
 use embassy_stm32::gpio::{Input, Pull};
 use embassy_stm32::gpio::{Level, Output, Speed};
 use embassy_stm32::interrupt::{self, InterruptExt, Priority};
-use embassy_stm32::peripherals::{TIM3, TIM5};
+use embassy_stm32::peripherals::{IWDG, TIM3, TIM5};
 use embassy_stm32::time::Hertz;
 use embassy_stm32::timer::low_level::{RoundTo, Timer};
+use embassy_stm32::wdg::IndependentWatchdog;
 use firmware::filter::ComplementaryFilter;
 use firmware::guard::{GUARD_ATTRIBUTES, MPU_ENABLE, guard_base};
 use firmware::imu::{Errors, Imu, ModelImu};
@@ -70,6 +71,11 @@ static BOOT: BootReport = BootReport::new();
 /// software, power-on, pin and brown-out.
 const RESET_FLAGS: u32 = 0xFE00_0000;
 
+/// The watchdog resets the chip if the loop stops feeding it for this long, in
+/// microseconds: 100 ticks. Its own oscillator is far less precise than the
+/// loop's, so the margin is wide.
+const WATCHDOG_TIMEOUT_US: u32 = 100_000;
+
 /// The filter trusts the gyro over this long, in seconds.
 const TIME_CONSTANT_S: f32 = 0.5;
 
@@ -87,6 +93,8 @@ struct ControlLoop {
     filter: ComplementaryFilter,
     /// The only writer of `ATTITUDE`.
     attitude: AttitudeWriter<'static>,
+    /// Fed once a tick. It starts with the loop's timer.
+    watchdog: IndependentWatchdog<'static, IWDG>,
 }
 
 /// Carries the control loop from `main` to TIM3. It's empty once TIM3 has
@@ -144,6 +152,7 @@ async fn main(_spawner: embassy_executor::Spawner) {
             imu: ModelImu::new(Errors::TYPICAL, 1),
             filter: ComplementaryFilter::new(TIME_CONSTANT_S),
             attitude,
+            watchdog: IndependentWatchdog::new(p.IWDG, WATCHDOG_TIMEOUT_US),
         }));
     });
 
@@ -246,6 +255,8 @@ fn TIM3() {
         control.led.toggle();
     }
 
+    control.watchdog.pet();
+
     // If the timer has overflowed again, this tick missed its deadline.
     let overran = regs.sr().read().uif();
     control.recorder.record(Tick {
@@ -256,15 +267,16 @@ fn TIM3() {
     });
 }
 
-/// Takes the loop from `main` and starts its timer. `main` enters TIM3 once
-/// for this before the timer counts, so it's the only critical section the
-/// loop runs.
+/// Takes the loop from `main` and starts its timer and the watchdog. `main`
+/// enters TIM3 once for this before the timer counts, so it's the only
+/// critical section the loop runs.
 fn take_control(slot: &mut Option<ControlLoop>) {
-    let Some(control) = cortex_m::interrupt::free(|cs| HANDOFF.borrow(cs).take()) else {
+    let Some(mut control) = cortex_m::interrupt::free(|cs| HANDOFF.borrow(cs).take()) else {
         // There's no loop to run, so stop the interrupt.
         interrupt::TIM3.disable();
         return;
     };
+    control.watchdog.unleash();
     control.timer.start();
     *slot = Some(control);
 }
