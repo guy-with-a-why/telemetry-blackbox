@@ -136,7 +136,7 @@ async fn main(_spawner: embassy_executor::Spawner) {
     {
         let button = Input::new(p.PA0, Pull::Down);
         drill::wait_for_button(&button).await;
-        drill::dive_past((&raw const LOOP_TIMING).cast());
+        drill::dive();
     }
 }
 
