@@ -64,7 +64,9 @@ The constraints:
   `__fault_record`, outside the image. `firmware/src/record.rs`. #247.
 - Boot reads the record and `RCC_CSR`, clears the flags, publishes both in
   `BOOT` for #6, then marks the run running. A running mark at the next boot
-  means no handler ran: the watchdog, a lockup or the power. #248.
+  means no handler ran: the watchdog, a lockup, the reset pin or a probe.
+  Power lost long enough to lose CCM leaves no record, so it reads as a
+  power-on. #248.
 - The IWDG resets the chip after 100 ms without a feed. The control loop owns
   it, starts it with TIM3 and feeds it every tick. #250.
 - Fault paths read shared state with `SharedAttitude::try_read`, which makes
