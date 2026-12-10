@@ -21,6 +21,8 @@ const TICKS: usize = 2;
 const ATTITUDE: usize = 3;
 const DETAIL: usize = 8;
 const FILE: usize = 17;
+/// A fault keeps its exception number where a panic keeps its file name.
+const EXCEPTION: usize = FILE;
 const CHECKSUM: usize = RECORD_WORDS - 1;
 
 /// Bytes of a panic's file name a record keeps, from the end.
@@ -164,7 +166,7 @@ impl FaultRecord {
             lr,
             xpsr,
         ]);
-        words[FILE] = fault.exception;
+        words[EXCEPTION] = fault.exception;
         self.store(seal(words));
     }
 
@@ -245,7 +247,7 @@ fn decode(words: &[u32; RECORD_WORDS]) -> Stop {
         RUNNING => Stop::Unhandled,
         FAULT => Stop::Fault {
             fault: Fault {
-                exception: words[FILE],
+                exception: words[EXCEPTION],
                 cfsr: detail[0],
                 hfsr: detail[1],
                 mmfar: detail[2],
