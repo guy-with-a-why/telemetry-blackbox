@@ -1,8 +1,9 @@
-//! The MPU region that guards the bottom of the stack. A push into it faults
-//! on that instruction, before the stack reaches anything else.
+//! The MPU region that guards the bottom of the stack. A frame smaller than
+//! the guard can't step over it, so an overflow faults inside the guard before
+//! the stack reaches anything else.
 
-/// Bytes the guard covers: the MPU's smallest region.
-pub const GUARD_BYTES: u32 = 32;
+/// Bytes the guard covers, more than any frame in the firmware.
+pub const GUARD_BYTES: u32 = 1024;
 
 /// `MPU_RASR` for the guard: no access at any privilege, never executed,
 /// enabled.
@@ -29,15 +30,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn denies_every_access_to_32_bytes() {
-        assert_eq!(GUARD_ATTRIBUTES, 0x1000_0009);
-        assert_eq!(attributes(1024), 0x1000_0013);
+    fn denies_every_access_to_1_kb() {
+        assert_eq!(GUARD_ATTRIBUTES, 0x1000_0013);
+        assert_eq!(attributes(32), 0x1000_0009);
     }
 
     #[test]
     fn starts_on_a_boundary_at_or_above_the_stack_end() {
         assert_eq!(guard_base(0x2000_0000), 0x2000_0000);
-        assert_eq!(guard_base(0x2000_0004), 0x2000_0020);
-        assert_eq!(guard_base(0x2000_001F), 0x2000_0020);
+        assert_eq!(guard_base(0x2000_0004), 0x2000_0400);
+        assert_eq!(guard_base(0x2000_03FF), 0x2000_0400);
     }
 }
