@@ -61,10 +61,11 @@ const _: () = assert!(size_of::<FaultRecord>() == 104);
 #[expect(unsafe_code, reason = "the linker, not Rust, defines these")]
 unsafe extern "C" {
     /// The lowest address the stack may use. Under flip-link that's the start
-    /// of RAM.
-    safe static _stack_end: u8;
-    /// The top of the stack, where it starts.
-    safe static _stack_start: u8;
+    /// of RAM. Zero-sized, because only the address is used and the guard
+    /// makes the byte there unreadable.
+    safe static _stack_end: [u8; 0];
+    /// The top of the stack, where it starts. Zero-sized, like `_stack_end`.
+    safe static _stack_start: [u8; 0];
 }
 
 /// What boot found in `FAULT_RECORD` and `RCC_CSR`, for telemetry to send.
