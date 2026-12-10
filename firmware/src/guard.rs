@@ -19,6 +19,12 @@ pub const fn guard_base(stack_end: u32) -> u32 {
     stack_end.next_multiple_of(GUARD_BYTES)
 }
 
+/// Where the guard ends: the lowest address the stack can use with the guard
+/// on.
+pub const fn guard_top(stack_end: u32) -> u32 {
+    guard_base(stack_end) + GUARD_BYTES
+}
+
 const fn attributes(bytes: u32) -> u32 {
     assert!(bytes.is_power_of_two() && bytes >= 32);
     // XN, then AP left at 0b000, then SIZE as log2(bytes) - 1, then ENABLE.
@@ -40,5 +46,11 @@ mod tests {
         assert_eq!(guard_base(0x2000_0000), 0x2000_0000);
         assert_eq!(guard_base(0x2000_0004), 0x2000_0400);
         assert_eq!(guard_base(0x2000_03FF), 0x2000_0400);
+    }
+
+    #[test]
+    fn ends_one_guard_above_its_base() {
+        assert_eq!(guard_top(0x2000_0000), 0x2000_0400);
+        assert_eq!(guard_top(0x2000_0004), 0x2000_0800);
     }
 }
