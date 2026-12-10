@@ -219,8 +219,9 @@ never started.
 
 ### `$boot` says no handler ran
 
-The watchdog fired before the fault. The dive faults well inside 100 ms, so
-something changed: the drill, the guard or the watchdog timeout.
+The run stopped without a handler: the watchdog, a lockup, the reset pin or a
+probe. The dive faults well inside 100 ms, so if nothing outside reset the
+board, something changed: the drill, the guard or the watchdog timeout.
 
 ### What I don't do
 
