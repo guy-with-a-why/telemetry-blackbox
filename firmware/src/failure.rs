@@ -23,8 +23,13 @@ mod vectors {
 
     use super::{FAULT_STACK, FAULT_STACK_BYTES, save_fault};
 
-    /// Defines a vector that moves to the fault stack before any Rust runs,
-    /// and hands `save_fault` the stack pointer the core stacked its frame at.
+    /// `FPCCR`. Bit 0, `LSPACT`, is set while a lazy save of the FP registers
+    /// is still pending, with `FPCAR` pointing into the stack that faulted.
+    const FPCCR: u32 = 0xE000_EF34;
+
+    /// Defines a vector that drops any pending lazy FP save, moves to the fault
+    /// stack before any Rust runs, and hands `save_fault` the stack pointer the
+    /// core stacked its frame at.
     macro_rules! fault_entry {
         ($(#[$doc:meta])* $name:ident, $symbol:literal) => {
             $(#[$doc])*
@@ -33,6 +38,10 @@ mod vectors {
             unsafe extern "C" fn $name() -> ! {
                 naked_asm!(
                     "mrs r0, msp",
+                    "ldr r1, ={fpccr}",
+                    "ldr r2, [r1]",
+                    "bic r2, r2, #1",
+                    "str r2, [r1]",
                     "ldr r1, ={stack}",
                     "add.w r1, r1, #{bytes}",
                     "msr msp, r1",
@@ -40,6 +49,7 @@ mod vectors {
                     stack = sym FAULT_STACK,
                     bytes = const FAULT_STACK_BYTES,
                     save = sym save_fault,
+                    fpccr = const FPCCR,
                 );
             }
         };
