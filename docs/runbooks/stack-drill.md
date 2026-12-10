@@ -8,9 +8,9 @@ fault in CCM RAM and the chip resets. The next boot reads the record and says
 why the last run ended. [ADR 8](../adr/0008-guarded-stack-and-fault-record.md)
 has the reasons.
 
-I ran it on 8 December 2026. The board reset the moment the button went down,
-and the next boot read the fault from the record. Two seconds later it had
-flown 1,992 clean ticks.
+I last ran it on 10 December 2026. The board reset the moment the button went
+down, and the next boot read the fault from the record. Two seconds later it
+had flown 1,997 clean ticks.
 
 Everything runs in Renode, in one terminal. No board.
 
@@ -73,8 +73,8 @@ The record shows the fault:
   address recorded (`MMARVALID`), raised while stacking (`MSTKERR`).
 - `HFSR 0x40000000`: `FORCED`. MemManage is off, so the fault escalated to
   HardFault.
-- `MMFAR` between `0x20000000` and `0x2000001F`, inside the guard.
-- `SP` below `0x20000000`.
+- `MMFAR` between `0x20000000` and `0x200003FF`, inside the guard.
+- `SP` below `0x20000400`, the top of the guard.
 - `stacked frame outside the stack, so not read`.
 - The ticks and the attitude from just before the press.
 
@@ -127,7 +127,7 @@ fill every tick. The scars stayed in words it never rewrites:
 
 A recorder that keeps flying on corrupt data is worse than one that stops.
 
-### After #201, 8 December 2026
+### With a 32-byte guard, 8 December 2026
 
 These steps, at 20:11. Before the press:
 
@@ -150,15 +150,44 @@ ticks 1992, overruns 0, missed 0, max jitter 125 ns, anomalies 0
 ```
 
 The fault hit at `0x2000_0014`, 20 bytes into the guard. The record kept the
-tick count and the attitude from the moment of the fault.
+tick count and the attitude from the moment of the fault. A frame over 32 bytes
+that stores its lowest slot first could step over a guard that small, so the
+guard grew to 1 KB.
+
+### With the 1 KB guard, 10 December 2026
+
+These steps, at 20:19. Before the press:
+
+```text
+reset flags: brown-out, pin, power-on
+last stop: none recorded (power-on)
+ticks 138, overruns 0, missed 0, max jitter 0 ns, anomalies 0
+ticks 955, overruns 0, missed 0, max jitter 125 ns, anomalies 0
+```
+
+The press, then the record and the new boot's timing:
+
+```text
+[20:19:10.7528] [INFO] nvic: Resetting platform with SYSRESETREQ
+reset flags: brown-out, pin, power-on
+last stop: fault in exception 3, CFSR 0x00000092, HFSR 0x40000000, MMFAR 0x200003F4, BFAR 0x00000000, SP 0x200003D8
+  stacked frame outside the stack, so not read
+  ticks 1470, attitude after 1470 updates: roll 27.65, pitch 14.56, yaw 17.38 deg
+ticks 1997, overruns 0, missed 0, max jitter 125 ns, anomalies 0
+```
+
+The fault hit at `0x2000_03F4`, 12 bytes below the guard's top. The core
+stacked its frame inside the guard this time, at `0x2000_03D8`, instead of
+below SRAM.
 
 ## Why the record survives
 
-- flip-link puts the stack below the statics, so the dive runs off the bottom
-  of SRAM, away from them.
-- A 32-byte no-access MPU region at `_stack_end` (`0x2000_0000`) faults on the
-  exact push. Renode ignores stores below SRAM, and silicon would raise an
-  imprecise bus fault some instructions later.
+- flip-link puts the stack below the statics, so the dive runs down towards
+  the bottom of SRAM, away from them.
+- A 1 KB no-access MPU region at `_stack_end` (`0x2000_0000`) is bigger than
+  any frame, so the dive can't step over it and faults inside it. Renode
+  ignores stores below SRAM, and silicon would raise an imprecise bus fault
+  some instructions later, so the fault has to come from the guard.
 - The core stacks its exception frame on the faulting stack, which is already
   in the guard. HardFault moves MSP to its own 1 KB stack before any Rust runs.
 - The record sits in CCM RAM at `0x1000_0000`, outside the image. Neither
