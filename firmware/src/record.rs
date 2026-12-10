@@ -2,8 +2,9 @@
 //!
 //! Boot marks the record running. A fault or panic handler overwrites it with
 //! the cause, then resets the chip. The next boot reads it back. A running mark
-//! there means the run stopped with no handler: the watchdog, a lockup or the
-//! power.
+//! there means the run stopped with no handler: the watchdog, a lockup, the
+//! reset pin or a debug probe. Power lost long enough to lose RAM leaves no
+//! record at all.
 
 use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
@@ -30,7 +31,8 @@ pub const FILE_BYTES: usize = 4 * (CHECKSUM - FILE);
 pub enum Stop {
     /// No record: the first boot, or RAM that lost power.
     PowerOn,
-    /// The run stopped with no handler: the watchdog, a lockup or the power.
+    /// The run stopped with no handler: the watchdog, a lockup, the reset pin
+    /// or a debug probe.
     Unhandled,
     Fault {
         fault: Fault,
