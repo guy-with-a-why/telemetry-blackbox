@@ -23,38 +23,38 @@ mod vectors {
 
     use super::{FAULT_STACK, FAULT_STACK_BYTES, save_fault};
 
-    /// The HardFault vector. Moves to the fault stack before any Rust runs,
+    /// Defines a vector that moves to the fault stack before any Rust runs,
     /// and hands `save_fault` the stack pointer the core stacked its frame at.
-    #[unsafe(naked)]
-    #[unsafe(export_name = "HardFault")]
-    unsafe extern "C" fn hard_fault() -> ! {
-        naked_asm!(
-            "mrs r0, msp",
-            "ldr r1, ={stack}",
-            "add.w r1, r1, #{bytes}",
-            "msr msp, r1",
-            "b {save}",
-            stack = sym FAULT_STACK,
-            bytes = const FAULT_STACK_BYTES,
-            save = sym save_fault,
-        );
+    macro_rules! fault_entry {
+        ($(#[$doc:meta])* $name:ident, $symbol:literal) => {
+            $(#[$doc])*
+            #[unsafe(naked)]
+            #[unsafe(export_name = $symbol)]
+            unsafe extern "C" fn $name() -> ! {
+                naked_asm!(
+                    "mrs r0, msp",
+                    "ldr r1, ={stack}",
+                    "add.w r1, r1, #{bytes}",
+                    "msr msp, r1",
+                    "b {save}",
+                    stack = sym FAULT_STACK,
+                    bytes = const FAULT_STACK_BYTES,
+                    save = sym save_fault,
+                );
+            }
+        };
     }
 
-    /// The vector of every interrupt with no handler, the same way in.
-    #[unsafe(naked)]
-    #[unsafe(export_name = "DefaultHandler")]
-    unsafe extern "C" fn default_handler() -> ! {
-        naked_asm!(
-            "mrs r0, msp",
-            "ldr r1, ={stack}",
-            "add.w r1, r1, #{bytes}",
-            "msr msp, r1",
-            "b {save}",
-            stack = sym FAULT_STACK,
-            bytes = const FAULT_STACK_BYTES,
-            save = sym save_fault,
-        );
-    }
+    fault_entry!(
+        /// The HardFault vector.
+        hard_fault,
+        "HardFault"
+    );
+    fault_entry!(
+        /// The vector of every interrupt with no handler, the same way in.
+        default_handler,
+        "DefaultHandler"
+    );
 }
 
 /// Saves the fault registers, the stacked frame if it can be read and what the
