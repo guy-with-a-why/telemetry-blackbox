@@ -71,7 +71,7 @@ A drill breaks the firmware on purpose, behind a cargo feature that's off by
 default. `gpioPortA.UserButton Press` at the monitor prompt starts it. The
 stack drill dives down the stack with interrupts masked, 40 bytes a frame,
 until it has crossed `LOOP_TIMING`. flip-link puts the stack below the
-statics, so the dive can't reach `LOOP_TIMING`. A 32-byte no-access MPU region
+statics, so the dive can't reach `LOOP_TIMING`. A 1 KB no-access MPU region
 at the bottom of the stack stops the dive with a fault instead.
 
 ## Docs and diagrams
