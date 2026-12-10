@@ -115,8 +115,12 @@ The constraints:
 - A fault that repeats at boot becomes a reset loop. The record shows it, but
   nothing stops it yet.
 - The CCM persistence in Renode is my model. A real board has to confirm it.
-- On silicon `RCC_CSR` and the running mark overlap on purpose. They must
-  agree.
+- On silicon `RCC_CSR` and the record read together. Every internal reset
+  pulses NRST, so the pin flag comes with each:
+  - Software and pin with a fault or panic: a handler reset the chip.
+  - Watchdog and pin with a running mark: the loop stopped.
+  - Pin alone with a running mark: the reset pin or a probe.
+  - Power-on with no record: the power went.
 - #236's control-flow hijack runs against this guard.
 - I'd revisit this if #6's tasks need stacks and guards of their own, if a
   frame outgrows the guard, if a reset loop shows up, if a real board
