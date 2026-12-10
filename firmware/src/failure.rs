@@ -4,7 +4,7 @@
 use core::panic::PanicInfo;
 
 use cortex_m::peripheral::SCB;
-use firmware::guard::{GUARD_BYTES, guard_base};
+use firmware::guard::guard_top;
 use firmware::record::{Context, Fault, PanicSite, frame_readable};
 
 use crate::{_stack_end, _stack_start, ATTITUDE, FAULT_RECORD, LOOP_TIMING};
@@ -75,8 +75,8 @@ extern "C" fn save_fault(sp: u32) -> ! {
     // nothing.
     let scb = unsafe { &*SCB::PTR };
     let cfsr = scb.cfsr.read();
-    let stack = guard_base((&raw const _stack_end).addr() as u32) + GUARD_BYTES
-        ..(&raw const _stack_start).addr() as u32;
+    let stack =
+        guard_top((&raw const _stack_end).addr() as u32)..(&raw const _stack_start).addr() as u32;
     let frame = frame_readable(sp, cfsr, stack).then(|| {
         let words = sp as *const u32;
         #[expect(unsafe_code, reason = "reading the stacked frame")]
