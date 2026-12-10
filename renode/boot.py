@@ -41,7 +41,7 @@ detail = record[8:17]
 if stop == 0:
     print("last stop: none recorded (power-on)")
 elif stop == 1:
-    print("last stop: no handler ran (watchdog, lockup or power)")
+    print("last stop: no handler ran (watchdog, lockup, reset pin or probe)")
 elif stop == 2:
     print("last stop: fault, CFSR 0x%08X, HFSR 0x%08X, MMFAR 0x%08X, BFAR 0x%08X, SP 0x%08X"
           % tuple(detail[:5]))
