@@ -49,9 +49,10 @@ The constraints:
 - flip-link links the firmware, so the stack sits below the statics and an
   overflow runs off the bottom of SRAM. `firmware/.cargo/config.toml`, with
   flip-link pinned in `mise.toml`. #246.
-- A 32-byte no-access MPU region guards the bottom of the stack, from
-  cortex-m-rt's `_stack_end`. The first push into it faults on that
-  instruction. `firmware/src/guard.rs`, set up first thing in `main`. #246.
+- A 1 KB no-access MPU region guards the bottom of the stack, from
+  cortex-m-rt's `_stack_end`. That's more than any frame in the firmware, so
+  no frame can step over it and an overflow faults inside the guard.
+  `firmware/src/guard.rs`, set up first thing in `main`. #246.
 - HardFault and `DefaultHandler` enter through naked functions that move MSP
   to a 1 KB fault stack before any Rust runs, and pass the old SP on.
   MemManage stays off, so every fault escalates to HardFault and one entry
@@ -79,6 +80,8 @@ The constraints:
 - **flip-link alone.** Renode can't show the fault, and on silicon the bus
   fault is imprecise. The first flip-link-only run dived 150 MB below SRAM
   and wrote a 4.4 GB log.
+- **The MPU's smallest region, 32 bytes.** A frame over 32 bytes that stores
+  its lowest slot first steps over it. #6's MAVLink buffers reach 280 bytes.
 - **An MPU guard alone, with the stack above the statics.** If the guard is
   ever off or misconfigured, an overflow runs straight into the statics again.
 - **HardFault in plain Rust.** Its first push lands on the faulting stack. The
@@ -97,10 +100,10 @@ The constraints:
 
 ## Consequences
 
-- The stack gives up 1,128 bytes, from 130,640 to 129,512, mostly to the fault
-  stack and `BOOT`, plus the 32-byte guard. The statics grow from 432 to 1,528
-  bytes. CCM holds 104 bytes.
-- No measured cost to the loop. A normal flight ran 3,070 ticks in 3 s with a
+- The stack gives up 2,120 bytes, from 130,640 to 128,520: 1,024 to the guard
+  and the rest to the fault stack and `BOOT`. The statics grow from 432 to
+  1,528 bytes. CCM holds 104 bytes.
+- No measured cost to the loop. A normal flight ran 3,000 ticks in 3 s with a
   worst jitter of 125 ns, as before.
 - flip-link joins the toolchain, in CI and the release job too.
   embassy-stm32's `unstable-pac` feature is on to read `RCC_CSR`, so an
@@ -114,8 +117,8 @@ The constraints:
   agree.
 - #236's control-flow hijack runs against this guard.
 - I'd revisit this if #6's tasks need stacks and guards of their own, if a
-  reset loop shows up, if a real board disagrees with the CCM model, or if a
-  battery makes backup SRAM worth it.
+  frame outgrows the guard, if a reset loop shows up, if a real board
+  disagrees with the CCM model or if a battery makes backup SRAM worth it.
 
 ## References
 
