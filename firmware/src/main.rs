@@ -47,6 +47,9 @@ unsafe extern "C" {
     safe static FAULT_RECORD: FaultRecord;
 }
 
+// memory.x gives the record exactly this many bytes.
+const _: () = assert!(size_of::<FaultRecord>() == 104);
+
 /// What boot found in `FAULT_RECORD` and `RCC_CSR`, for telemetry to send.
 /// Unmangled, like `LOOP_TIMING`.
 #[expect(unsafe_code, reason = "no_mangle is unsafe if two symbols clash")]

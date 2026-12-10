@@ -7,11 +7,13 @@ MEMORY
      but the fault record. */
   RAM   : ORIGIN = 0x20000000, LENGTH = 128K
   /* CCM RAM. DMA can't reach it, start-up leaves it alone and a stack
-     overflowing down through RAM can't reach it, so the fault record lives
-     here. */
-  CCMRAM : ORIGIN = 0x10000000, LENGTH = 64K
+     overflowing down through RAM can't reach it, so the fault record takes
+     its first 104 bytes. Nothing is placed in RECORD, so no section can land
+     on the record. CCMRAM is the rest. */
+  RECORD : ORIGIN = 0x10000000, LENGTH = 104
+  CCMRAM : ORIGIN = 0x10000068, LENGTH = 65432
 }
 
 /* The fault record sits outside the image, so nothing that loads the image
    (a probe, or Renode on every reset) writes over it. */
-__fault_record = ORIGIN(CCMRAM);
+__fault_record = ORIGIN(RECORD);
