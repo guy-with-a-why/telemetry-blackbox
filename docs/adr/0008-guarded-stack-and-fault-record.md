@@ -60,8 +60,9 @@ The constraints:
   stack and `CFSR` shows no stacking fault. `firmware/src/failure.rs`. #249.
 - Faults and panics write a 26-word record with an FNV-1a checksum to CCM RAM
   at `0x1000_0000`, then reset with SYSRESETREQ. A record that fails the
-  checksum reads as a power-on. `memory.x` places the record by the symbol
-  `__fault_record`, outside the image. `firmware/src/record.rs`. #247.
+  checksum reads as a power-on. `firmware/src/record.rs`, #247. `memory.x`
+  gives the record a 104-byte region of its own, outside the image, and
+  places it by the symbol `__fault_record`. #248.
 - Boot reads the record and `RCC_CSR`, clears the flags, publishes both in
   `BOOT` for #6, then marks the run running. A running mark at the next boot
   means no handler ran: the watchdog, a lockup, the reset pin or a probe.
@@ -72,8 +73,9 @@ The constraints:
 - Fault paths read shared state with `SharedAttitude::try_read`, which makes
   one attempt. `read` is `try_read` in a loop. #244.
 - `renode/blackbox.repl` maps CCM as a Python peripheral that keeps its words
-  through a reset, as silicon does. #247.
-- Each failure has a drill: `just drill stack|fault|panic|stall`. #245.
+  through a reset, as silicon does. #248.
+- Each failure has a drill: `just drill stack` (#245), `fault` and `panic`
+  (#249) and `stall` (#250).
 
 ## Options I turned down
 
