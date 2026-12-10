@@ -140,19 +140,19 @@ landing in ClickHouse.
 Still being built. When it's done, it will look like this:
 
 ```bash
-mise install    # pinned tools: just, D2, uv, kubectl, Helm and more
-just bench      # check everything is installed
-just lint       # formatting and lints for the crates, firmware and bbcheck
-just test       # the tests, plus a firmware build
-just coverage   # line coverage across Rust and Python
-just fuzz       # fuzz the loop's timing recorder
-just cluster    # five VMs and a highly available cluster
-just deploy     # Redpanda, ClickHouse, Grafana, gateway and pipeline
-just fly        # boot the firmware in Renode and start streaming
-just drill stack # break the firmware on purpose and read why it reset
-just check      # run bbcheck against ClickHouse
-just docs       # build the docs site into book/
-just audit      # scan the history for secrets
+mise install      # pinned tools: just, D2, uv, kubectl, Helm and more
+just bench        # check everything is installed
+just lint         # formatting and lints for the crates, firmware and bbcheck
+just test         # the tests, plus a firmware build
+just coverage     # line coverage across Rust and Python
+just fuzz         # fuzz the loop's timing recorder
+just cluster      # five VMs and a highly available cluster
+just deploy       # Redpanda, ClickHouse, Grafana, gateway and pipeline
+just fly          # boot the firmware in Renode and start streaming
+just drill stack  # break the firmware on purpose and read why it reset
+just check        # run bbcheck against ClickHouse
+just docs         # build the docs site into book/
+just audit        # scan the history for secrets
 ```
 
 `just` on its own lists every recipe. You'll also need Linux with KVM, about
