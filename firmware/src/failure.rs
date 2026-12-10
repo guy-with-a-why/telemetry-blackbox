@@ -61,7 +61,8 @@ mod vectors {
         "HardFault"
     );
     fault_entry!(
-        /// The vector of every interrupt with no handler, the same way in.
+        /// The vector of every exception and interrupt with no handler of its
+        /// own: NMI, SVCall, PendSV, SysTick and the interrupts.
         default_handler,
         "DefaultHandler"
     );

@@ -73,8 +73,9 @@ pub struct Context {
 /// What the core's fault registers and the stacked frame said.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Fault {
-    /// The exception that ran: 3 for HardFault, 16 and up for an interrupt
-    /// with no handler.
+    /// The exception that ran: 3 for HardFault. `DefaultHandler` takes the
+    /// rest: 2 for NMI, 11 for SVCall, 14 for PendSV, 15 for SysTick and 16
+    /// and up for an interrupt with no handler.
     pub exception: u32,
     pub cfsr: u32,
     pub hfsr: u32,
