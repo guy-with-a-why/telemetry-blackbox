@@ -93,7 +93,7 @@ struct ControlLoop {
     filter: ComplementaryFilter,
     /// The only writer of `ATTITUDE`.
     attitude: AttitudeWriter<'static>,
-    /// Fed once a tick. It starts with the loop's timer.
+    /// Running since boot. The loop feeds it once a tick.
     watchdog: IndependentWatchdog<'static, IWDG>,
 }
 
@@ -113,6 +113,10 @@ async fn main(_spawner: embassy_executor::Spawner) {
     // DMA would share the loop's priority by default, so it waits a level below.
     config.dma_interrupt_priority = Priority::P1;
     let p = embassy_stm32::init(config);
+
+    // From here a hang resets the chip, before the loop's first tick too.
+    let mut watchdog = IndependentWatchdog::new(p.IWDG, WATCHDOG_TIMEOUT_US);
+    watchdog.unleash();
 
     // The Discovery board's green LED is on PD12.
     let led = Output::new(p.PD12, Level::Low, Speed::Low);
@@ -152,7 +156,7 @@ async fn main(_spawner: embassy_executor::Spawner) {
             imu: ModelImu::new(Errors::TYPICAL, 1),
             filter: ComplementaryFilter::new(TIME_CONSTANT_S),
             attitude,
-            watchdog: IndependentWatchdog::new(p.IWDG, WATCHDOG_TIMEOUT_US),
+            watchdog,
         }));
     });
 
@@ -267,16 +271,16 @@ fn TIM3() {
     });
 }
 
-/// Takes the loop from `main` and starts its timer and the watchdog. `main`
+/// Takes the loop from `main` and starts its timer. `main`
 /// enters TIM3 once for this before the timer counts, so it's the only
 /// critical section the loop runs.
 fn take_control(slot: &mut Option<ControlLoop>) {
-    let Some(mut control) = cortex_m::interrupt::free(|cs| HANDOFF.borrow(cs).take()) else {
-        // There's no loop to run, so stop the interrupt.
+    let Some(control) = cortex_m::interrupt::free(|cs| HANDOFF.borrow(cs).take()) else {
+        // There's no loop to run, so stop the interrupt. Nothing feeds the
+        // watchdog, so it resets the chip.
         interrupt::TIM3.disable();
         return;
     };
-    control.watchdog.unleash();
     control.timer.start();
     *slot = Some(control);
 }

@@ -81,8 +81,8 @@ fault. flip-link puts the stack below the statics, so the dive never reaches
 them.
 
 Every fault and panic saves why to the fault record, then resets the chip.
-The loop feeds the independent watchdog every tick, and it resets the chip
-100 ms after the loop stops. After a drill, `runMacro $boot` shows what the
+The independent watchdog runs from boot and the loop feeds it every tick, so
+it resets the chip 100 ms after the loop stops. After a drill, `runMacro $boot` shows what the
 last run saved. A stall leaves no cause, only the mark that the run never
 finished.
 
