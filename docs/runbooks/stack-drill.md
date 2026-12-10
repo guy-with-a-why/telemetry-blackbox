@@ -79,7 +79,8 @@ The record shows the fault:
 - The ticks and the attitude from just before the press.
 
 `reset flags: brown-out, pin, power-on` is expected. Renode's `RCC_CSR` never
-changes. On silicon the software reset flag would be set too.
+changes. On silicon boot clears the flags every run and every internal reset
+pulses NRST, so this would read software and pin.
 
 ```text
 runMacro $timing
