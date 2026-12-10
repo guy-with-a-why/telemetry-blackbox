@@ -68,8 +68,9 @@ The constraints:
   means no handler ran: the watchdog, a lockup, the reset pin or a probe.
   Power lost long enough to lose CCM leaves no record, so it reads as a
   power-on. #248.
-- The IWDG resets the chip after 100 ms without a feed. The control loop owns
-  it, starts it with TIM3 and feeds it every tick. #250.
+- The IWDG resets the chip after 100 ms without a feed. `main` starts it
+  straight after `embassy_stm32::init`, so a hang before the first tick
+  resets too, and the control loop feeds it every tick. #250.
 - Fault paths read shared state with `SharedAttitude::try_read`, which makes
   one attempt. `read` is `try_read` in a loop. #244.
 - `renode/blackbox.repl` maps CCM as a Python peripheral that keeps its words
