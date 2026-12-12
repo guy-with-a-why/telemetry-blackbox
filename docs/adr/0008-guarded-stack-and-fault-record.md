@@ -105,9 +105,9 @@ The constraints:
 
 ## Consequences
 
-- The stack gives up 2,120 bytes, from 130,640 to 128,520: 1,024 to the guard
-  and the rest to the fault stack and `BOOT`. The statics grow from 432 to
-  1,528 bytes. CCM holds 104 bytes.
+- The stack gives up 2,160 bytes, from 130,680 to 128,520: 1,024 to the
+  guard, 1,024 to the fault stack and 112 to `BOOT`. The statics grow from 392
+  to 1,528 bytes. CCM holds 104 bytes.
 - No measured cost to the loop. A normal flight ran 3,000 ticks in 3 s with a
   worst jitter of 125 ns, as before.
 - flip-link joins the toolchain, in CI and the release job too.
