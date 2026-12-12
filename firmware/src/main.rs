@@ -7,6 +7,8 @@ use core::cell::Cell;
 use core::num::NonZeroU32;
 
 use cortex_m::interrupt::Mutex;
+#[cfg(feature = "stack-drill")]
+use embassy_stm32::gpio::{Input, Pull};
 use embassy_stm32::gpio::{Level, Output, Speed};
 use embassy_stm32::interrupt::{self, InterruptExt, Priority};
 use embassy_stm32::peripherals::{TIM3, TIM5};
@@ -18,6 +20,9 @@ use firmware::{
     AttitudeWriter, LOOP_HZ, LoopTiming, Recorder, SharedAttitude, Tick, update_attitude,
 };
 use panic_halt as _;
+
+#[cfg(feature = "stack-drill")]
+mod drill;
 
 /// The loop's timing, for telemetry to read. Only the control loop's
 /// recorder writes it. The name isn't mangled, so Renode's monitor can find it.
@@ -121,6 +126,13 @@ async fn main(_spawner: embassy_executor::Spawner) {
 
     // From here the interrupt runs the loop, and the executor sleeps until
     // other tasks have work.
+
+    #[cfg(feature = "stack-drill")]
+    {
+        let button = Input::new(p.PA0, Pull::Down);
+        drill::wait_for_button(&button).await;
+        drill::dive_past((&raw const LOOP_TIMING).cast());
+    }
 }
 
 /// One tick of the control loop.
