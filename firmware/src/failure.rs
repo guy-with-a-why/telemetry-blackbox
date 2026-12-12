@@ -114,7 +114,7 @@ fn panic(info: &PanicInfo) -> ! {
 /// loop mid-write still returns.
 fn context() -> Context {
     Context {
-        ticks: LOOP_TIMING.snapshot().ticks,
+        ticks: LOOP_TIMING.ticks(),
         attitude: ATTITUDE.try_read(),
     }
 }
