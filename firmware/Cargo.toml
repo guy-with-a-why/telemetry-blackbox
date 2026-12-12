@@ -28,13 +28,16 @@ embassy-stm32 = { version = "0.6.0", features = ["stm32f407vg", "rt", "time-driv
 embassy-time = "0.5.1"
 
 [features]
+# Waits for the blue button, then runs whichever drills are on. Each drill
+# turns it on.
+drill = []
 # Overflows the stack once the blue button is pressed. `just drill stack`
 # boots it.
-stack-drill = []
+stack-drill = ["drill"]
 # Runs an undefined instruction once the blue button is pressed.
-fault-drill = []
+fault-drill = ["drill"]
 # Panics once the blue button is pressed.
-panic-drill = []
+panic-drill = ["drill"]
 
 # The tests never fork or time out a case, so proptest leaves out the crates
 # that do.
