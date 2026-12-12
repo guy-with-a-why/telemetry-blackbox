@@ -231,7 +231,7 @@ jobs:
           if [[ -f firmware/src/main.rs ]]; then echo "exists=true" >> "$GITHUB_OUTPUT"
           else echo "::notice::There's no firmware binary yet, so nothing is attached."; fi
       - if: steps.binary.outputs.exists == 'true'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           install_args: github:knurling-rs/flip-link
       - if: steps.binary.outputs.exists == 'true'
