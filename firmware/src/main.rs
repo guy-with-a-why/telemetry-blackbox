@@ -15,6 +15,7 @@ use embassy_stm32::peripherals::{TIM3, TIM5};
 use embassy_stm32::time::Hertz;
 use embassy_stm32::timer::low_level::{RoundTo, Timer};
 use firmware::filter::ComplementaryFilter;
+use firmware::guard::{GUARD_ATTRIBUTES, MPU_ENABLE, guard_base};
 use firmware::imu::{Errors, Imu, ModelImu};
 use firmware::{
     AttitudeWriter, LOOP_HZ, LoopTiming, Recorder, SharedAttitude, Tick, update_attitude,
@@ -61,6 +62,10 @@ static HANDOFF: Mutex<Cell<Option<ControlLoop>>> = Mutex::new(Cell::new(None));
 
 #[embassy_executor::main]
 async fn main(_spawner: embassy_executor::Spawner) {
+    let core =
+        cortex_m::Peripherals::take().expect("nothing takes the core peripherals before main");
+    guard_stack(&core.MPU);
+
     // The default clocks run the core from the 16 MHz internal oscillator.
     let mut config = embassy_stm32::Config::default();
     // DMA would share the loop's priority by default, so it waits a level below.
@@ -131,8 +136,31 @@ async fn main(_spawner: embassy_executor::Spawner) {
     {
         let button = Input::new(p.PA0, Pull::Down);
         drill::wait_for_button(&button).await;
-        drill::dive_past((&raw const LOOP_TIMING).cast());
+        drill::dive();
     }
+}
+
+/// Puts a no-access MPU region at the bottom of the stack, so an overflow
+/// faults before it leaves the stack.
+fn guard_stack(mpu: &cortex_m::peripheral::MPU) {
+    #[expect(unsafe_code, reason = "the linker, not Rust, defines the symbol")]
+    unsafe extern "C" {
+        // The lowest address the stack may use. Under flip-link that's the
+        // start of RAM.
+        static _stack_end: u8;
+    }
+    let base = guard_base((&raw const _stack_end).addr() as u32);
+    #[expect(unsafe_code, reason = "a wrong MPU region can fault any access")]
+    // SAFETY: region 0 covers only the bottom of the stack, and the default
+    // map stays behind it for everything else.
+    unsafe {
+        mpu.rnr.write(0);
+        mpu.rbar.write(base);
+        mpu.rasr.write(GUARD_ATTRIBUTES);
+        mpu.ctrl.write(MPU_ENABLE);
+    }
+    cortex_m::asm::dsb();
+    cortex_m::asm::isb();
 }
 
 /// One tick of the control loop.
