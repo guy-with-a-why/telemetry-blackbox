@@ -121,8 +121,11 @@ The constraints:
 - On silicon `RCC_CSR` and the record read together. Every internal reset
   pulses NRST, so the pin flag comes with each:
   - Software and pin with a fault or panic: a handler reset the chip.
+  - Software and pin with a running mark: a probe reset the chip. probe-rs
+    resets with SYSRESETREQ.
   - Watchdog and pin with a running mark: the loop stopped.
-  - Pin alone with a running mark: the reset pin or a probe.
+  - Pin alone with a running mark: the reset button, or a probe driving the
+    reset line.
   - Power-on with no record: the power went.
 - #236's control-flow hijack runs against this guard.
 - I'd revisit this if #6's tasks need stacks and guards of their own, if a
