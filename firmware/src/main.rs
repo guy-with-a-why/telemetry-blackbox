@@ -17,6 +17,7 @@ use embassy_stm32::timer::low_level::{RoundTo, Timer};
 use firmware::filter::ComplementaryFilter;
 use firmware::guard::{GUARD_ATTRIBUTES, MPU_ENABLE, guard_base};
 use firmware::imu::{Errors, Imu, ModelImu};
+use firmware::record::{BootReport, FaultRecord};
 use firmware::{
     AttitudeWriter, LOOP_HZ, LoopTiming, Recorder, SharedAttitude, Tick, update_attitude,
 };
@@ -36,6 +37,28 @@ static LOOP_TIMING: LoopTiming = LoopTiming::new();
 #[expect(unsafe_code, reason = "no_mangle is unsafe if two symbols clash")]
 #[unsafe(no_mangle)]
 static ATTITUDE: SharedAttitude = SharedAttitude::new();
+
+#[expect(unsafe_code, reason = "the linker, not Rust, places the record")]
+unsafe extern "C" {
+    /// Why the last run stopped. memory.x puts it at the start of CCM RAM,
+    /// outside the image, so start-up, a reset and loading the image all leave
+    /// it alone. Only boot and the fault and panic handlers write it.
+    #[link_name = "__fault_record"]
+    safe static FAULT_RECORD: FaultRecord;
+}
+
+// memory.x gives the record exactly this many bytes.
+const _: () = assert!(size_of::<FaultRecord>() == 104);
+
+/// What boot found in `FAULT_RECORD` and `RCC_CSR`, for telemetry to send.
+/// Unmangled, like `LOOP_TIMING`.
+#[expect(unsafe_code, reason = "no_mangle is unsafe if two symbols clash")]
+#[unsafe(no_mangle)]
+static BOOT: BootReport = BootReport::new();
+
+/// `RCC_CSR`'s reset flags: low-power, window watchdog, independent watchdog,
+/// software, power-on, pin and brown-out.
+const RESET_FLAGS: u32 = 0xFE00_0000;
 
 /// The filter trusts the gyro over this long, in seconds.
 const TIME_CONSTANT_S: f32 = 0.5;
@@ -65,6 +88,7 @@ async fn main(_spawner: embassy_executor::Spawner) {
     let core =
         cortex_m::Peripherals::take().expect("nothing takes the core peripherals before main");
     guard_stack(&core.MPU);
+    read_last_stop();
 
     // The default clocks run the core from the 16 MHz internal oscillator.
     let mut config = embassy_stm32::Config::default();
@@ -161,6 +185,17 @@ fn guard_stack(mpu: &cortex_m::peripheral::MPU) {
     }
     cortex_m::asm::dsb();
     cortex_m::asm::isb();
+}
+
+/// Publishes why the last run stopped, clears the reset flags and marks this
+/// run as running.
+fn read_last_stop() {
+    let rcc = embassy_stm32::pac::RCC;
+    let reset_flags = rcc.csr().read().0 & RESET_FLAGS;
+    rcc.csr().modify(|w| w.set_rmvf(true));
+    let (stop, record) = FAULT_RECORD.read();
+    BOOT.publish(&stop, reset_flags, &record);
+    FAULT_RECORD.mark_running();
 }
 
 /// One tick of the control loop.

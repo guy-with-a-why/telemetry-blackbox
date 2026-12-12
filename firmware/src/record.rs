@@ -261,6 +261,55 @@ fn decode(words: &[u32; RECORD_WORDS]) -> Stop {
     }
 }
 
+/// What boot found, for telemetry and Renode to read. The fields stay in this
+/// order: the stop's code, `RCC_CSR`'s reset flags, then the record's words.
+#[repr(C)]
+pub struct BootReport {
+    stop: AtomicU32,
+    reset_flags: AtomicU32,
+    record: [AtomicU32; RECORD_WORDS],
+}
+
+impl BootReport {
+    pub const fn new() -> Self {
+        Self {
+            stop: AtomicU32::new(0),
+            reset_flags: AtomicU32::new(0),
+            record: [const { AtomicU32::new(0) }; RECORD_WORDS],
+        }
+    }
+
+    pub fn publish(&self, stop: &Stop, reset_flags: u32, record: &[u32; RECORD_WORDS]) {
+        self.stop.store(stop.code(), Relaxed);
+        self.reset_flags.store(reset_flags, Relaxed);
+        for (slot, &word) in self.record.iter().zip(record) {
+            slot.store(word, Relaxed);
+        }
+    }
+
+    pub fn stop(&self) -> u32 {
+        self.stop.load(Relaxed)
+    }
+
+    pub fn reset_flags(&self) -> u32 {
+        self.reset_flags.load(Relaxed)
+    }
+}
+
+impl Default for BootReport {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// renode/boot.py reads the report at these offsets.
+const _: () = {
+    use core::mem::offset_of;
+    assert!(offset_of!(BootReport, stop) == 0);
+    assert!(offset_of!(BootReport, reset_flags) == 4);
+    assert!(offset_of!(BootReport, record) == 8);
+};
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
@@ -336,6 +385,16 @@ mod tests {
         let file = "a/very/long/path/to/the/firmware/src/main.rs";
         let site = PanicSite::new(file, 1, 1);
         assert_eq!(site.file(), &file.as_bytes()[file.len() - FILE_BYTES..]);
+    }
+
+    #[test]
+    fn publishes_what_boot_found() {
+        let record = FaultRecord::new();
+        record.mark_running();
+        let (stop, words) = record.read();
+        let report = BootReport::new();
+        report.publish(&stop, 0x0C00_0000, &words);
+        assert_eq!((report.stop(), report.reset_flags()), (1, 0x0C00_0000));
     }
 
     proptest! {

@@ -20,6 +20,8 @@ runMacro $reset
 macro timing "include @renode/timing.py"
 # `runMacro $attitude` prints the latest attitude and the filter's resets.
 macro attitude "include @renode/attitude.py"
+# `runMacro $boot` prints why the last run stopped.
+macro boot "include @renode/boot.py"
 
 # Log each time the green LED changes state.
 logLevel -1 gpioPortD.UserLED
