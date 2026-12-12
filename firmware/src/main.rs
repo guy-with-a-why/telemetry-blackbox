@@ -7,7 +7,7 @@ use core::cell::Cell;
 use core::num::NonZeroU32;
 
 use cortex_m::interrupt::Mutex;
-#[cfg(feature = "stack-drill")]
+#[cfg(feature = "drill")]
 use embassy_stm32::gpio::{Input, Pull};
 use embassy_stm32::gpio::{Level, Output, Speed};
 use embassy_stm32::interrupt::{self, InterruptExt, Priority};
@@ -21,10 +21,10 @@ use firmware::record::{BootReport, FaultRecord};
 use firmware::{
     AttitudeWriter, LOOP_HZ, LoopTiming, Recorder, SharedAttitude, Tick, update_attitude,
 };
-use panic_halt as _;
 
-#[cfg(feature = "stack-drill")]
+#[cfg(feature = "drill")]
 mod drill;
+mod failure;
 
 /// The loop's timing, for telemetry to read. Only the control loop's
 /// recorder writes it. The name isn't mangled, so Renode's monitor can find it.
@@ -49,6 +49,16 @@ unsafe extern "C" {
 
 // memory.x gives the record exactly this many bytes.
 const _: () = assert!(size_of::<FaultRecord>() == 104);
+
+#[expect(unsafe_code, reason = "the linker, not Rust, defines these")]
+unsafe extern "C" {
+    /// The lowest address the stack may use. Under flip-link that's the start
+    /// of RAM. Zero-sized, because only the address is used and the guard
+    /// makes the byte there unreadable.
+    safe static _stack_end: [u8; 0];
+    /// The top of the stack, where it starts. Zero-sized, like `_stack_end`.
+    safe static _stack_start: [u8; 0];
+}
 
 /// What boot found in `FAULT_RECORD` and `RCC_CSR`, for telemetry to send.
 /// Unmangled, like `LOOP_TIMING`.
@@ -156,23 +166,17 @@ async fn main(_spawner: embassy_executor::Spawner) {
     // From here the interrupt runs the loop, and the executor sleeps until
     // other tasks have work.
 
-    #[cfg(feature = "stack-drill")]
+    #[cfg(feature = "drill")]
     {
         let button = Input::new(p.PA0, Pull::Down);
         drill::wait_for_button(&button).await;
-        drill::dive();
+        drill::run();
     }
 }
 
 /// Puts a no-access MPU region at the bottom of the stack, so an overflow
 /// faults before it leaves the stack.
 fn guard_stack(mpu: &cortex_m::peripheral::MPU) {
-    #[expect(unsafe_code, reason = "the linker, not Rust, defines the symbol")]
-    unsafe extern "C" {
-        // The lowest address the stack may use. Under flip-link that's the
-        // start of RAM.
-        static _stack_end: u8;
-    }
     let base = guard_base((&raw const _stack_end).addr() as u32);
     #[expect(unsafe_code, reason = "a wrong MPU region can fault any access")]
     // SAFETY: region 0 covers only the bottom of the stack, and the default

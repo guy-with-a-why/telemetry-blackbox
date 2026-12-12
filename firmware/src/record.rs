@@ -21,6 +21,8 @@ const TICKS: usize = 2;
 const ATTITUDE: usize = 3;
 const DETAIL: usize = 8;
 const FILE: usize = 17;
+/// A fault keeps its exception number where a panic keeps its file name.
+const EXCEPTION: usize = FILE;
 const CHECKSUM: usize = RECORD_WORDS - 1;
 
 /// Bytes of a panic's file name a record keeps, from the end.
@@ -71,6 +73,10 @@ pub struct Context {
 /// What the core's fault registers and the stacked frame said.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Fault {
+    /// The exception that ran: 3 for HardFault. `DefaultHandler` takes the
+    /// rest: 2 for NMI, 11 for SVCall, 14 for PendSV, 15 for SysTick and 16
+    /// and up for an interrupt with no handler.
+    pub exception: u32,
     pub cfsr: u32,
     pub hfsr: u32,
     pub mmfar: u32,
@@ -80,6 +86,19 @@ pub struct Fault {
     /// PC, LR and xPSR from the stacked frame, or `None` if the frame sat
     /// outside the stack.
     pub frame: Option<[u32; 3]>,
+}
+
+/// `CFSR`'s bits for a fault while the core stacked a frame: `MSTKERR` and
+/// `STKERR`.
+const STACKING_FAULTS: u32 = (1 << 4) | (1 << 12);
+
+/// Whether the frame the core stacked at `sp` can be read: every word of it
+/// inside `stack`, and no fault while the core stacked it.
+pub fn frame_readable(sp: u32, cfsr: u32, stack: core::ops::Range<u32>) -> bool {
+    sp.is_multiple_of(4)
+        && sp >= stack.start
+        && sp.checked_add(32).is_some_and(|end| end <= stack.end)
+        && cfsr & STACKING_FAULTS == 0
 }
 
 /// Where a panic happened.
@@ -148,6 +167,7 @@ impl FaultRecord {
             lr,
             xpsr,
         ]);
+        words[EXCEPTION] = fault.exception;
         self.store(seal(words));
     }
 
@@ -228,6 +248,7 @@ fn decode(words: &[u32; RECORD_WORDS]) -> Stop {
         RUNNING => Stop::Unhandled,
         FAULT => Stop::Fault {
             fault: Fault {
+                exception: words[EXCEPTION],
                 cfsr: detail[0],
                 hfsr: detail[1],
                 mmfar: detail[2],
@@ -347,6 +368,7 @@ mod tests {
         let record = FaultRecord::new();
         for frame in [Some([0x0800_1AC6, 0x0800_1ACD, 0x0100_0000]), None] {
             let fault = Fault {
+                exception: 3,
                 cfsr: 0x92,
                 hfsr: 0x4000_0000,
                 mmfar: 0x2000_000C,
@@ -358,6 +380,18 @@ mod tests {
             let context = context();
             assert_eq!(record.read().0, Stop::Fault { fault, context });
         }
+    }
+
+    #[test]
+    fn reads_a_frame_only_inside_the_stack() {
+        let stack = 0x2000_0020..0x2001_FE78;
+        assert!(frame_readable(0x2001_FE58, 0x0001_0000, stack.clone()));
+        assert!(!frame_readable(0x2001_FE5C, 0, stack.clone()));
+        assert!(!frame_readable(0x2000_001C, 0, stack.clone()));
+        assert!(!frame_readable(0x1FFF_FFE8, 0, stack.clone()));
+        assert!(!frame_readable(0x2000_1000, 0x92, stack.clone()));
+        assert!(!frame_readable(0x2000_1002, 0, stack.clone()));
+        assert!(!frame_readable(u32::MAX - 3, 0, 0..u32::MAX));
     }
 
     #[test]

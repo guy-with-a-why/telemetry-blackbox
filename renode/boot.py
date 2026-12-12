@@ -16,6 +16,8 @@ def word(index):
 
 
 record = [word(2 + i) for i in range(26)]
+# A fault keeps its exception number where a panic keeps its file name.
+EXCEPTION = FILE = 17
 flags = word(1)
 names = [(25, "brown-out"), (26, "pin"), (27, "power-on"), (28, "software"),
          (29, "watchdog"), (30, "window watchdog"), (31, "low-power")]
@@ -43,14 +45,14 @@ if stop == 0:
 elif stop == 1:
     print("last stop: no handler ran (watchdog, lockup, reset pin or probe)")
 elif stop == 2:
-    print("last stop: fault, CFSR 0x%08X, HFSR 0x%08X, MMFAR 0x%08X, BFAR 0x%08X, SP 0x%08X"
-          % tuple(detail[:5]))
+    print("last stop: fault in exception %d, CFSR 0x%08X, HFSR 0x%08X, MMFAR 0x%08X, BFAR 0x%08X, SP 0x%08X"
+          % tuple([record[EXCEPTION]] + detail[:5]))
     if detail[5] == 1:
         print("  stacked PC 0x%08X, LR 0x%08X, xPSR 0x%08X" % tuple(detail[6:9]))
     else:
         print("  stacked frame outside the stack, so not read")
     print("  " + context())
 elif stop == 3:
-    name = b"".join(struct.pack("<I", w) for w in record[17:25])[:detail[2]]
+    name = b"".join(struct.pack("<I", w) for w in record[FILE:FILE + 8])[:detail[2]]
     print("last stop: panic at %s:%d:%d" % (name.decode("utf-8", "replace"), detail[0], detail[1]))
     print("  " + context())
