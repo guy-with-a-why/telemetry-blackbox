@@ -102,6 +102,11 @@ impl SharedAttitude {
 
     /// The latest attitude, never one half-written, with the write that
     /// published it.
+    ///
+    /// While a write is under way it spins and tries again, so it returns
+    /// only once the writer finishes. A caller that preempted the writer
+    /// spins for good, because the writer can't run until that caller
+    /// returns. Such a caller uses [`try_read`](Self::try_read).
     pub fn read(&self) -> Published {
         loop {
             if let Some(published) = self.try_read() {
