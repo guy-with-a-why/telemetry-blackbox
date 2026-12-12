@@ -271,9 +271,9 @@ fn TIM3() {
     });
 }
 
-/// Takes the loop from `main` and starts its timer. `main`
-/// enters TIM3 once for this before the timer counts, so it's the only
-/// critical section the loop runs.
+/// Takes the loop from `main` and starts its timer. `main` enters TIM3 once
+/// for this before the timer counts, so it's the only critical section the
+/// loop runs.
 fn take_control(slot: &mut Option<ControlLoop>) {
     let Some(control) = cortex_m::interrupt::free(|cs| HANDOFF.borrow(cs).take()) else {
         // There's no loop to run, so stop the interrupt. Nothing feeds the

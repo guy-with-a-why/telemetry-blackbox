@@ -82,9 +82,9 @@ them.
 
 Every fault and panic saves why to the fault record, then resets the chip.
 The independent watchdog runs from boot and the loop feeds it every tick, so
-it resets the chip 100 ms after the loop stops. After a drill, `runMacro $boot` shows what the
-last run saved. A stall leaves no cause, only the mark that the run never
-finished.
+it resets the chip 100 ms after the loop stops. After a drill,
+`runMacro $boot` shows what the last run saved. A stall leaves no cause, only
+the mark that the run never finished.
 
 ## Docs and diagrams
 
