@@ -11,9 +11,10 @@ use cortex_m::interrupt::Mutex;
 use embassy_stm32::gpio::{Input, Pull};
 use embassy_stm32::gpio::{Level, Output, Speed};
 use embassy_stm32::interrupt::{self, InterruptExt, Priority};
-use embassy_stm32::peripherals::{TIM3, TIM5};
+use embassy_stm32::peripherals::{IWDG, TIM3, TIM5};
 use embassy_stm32::time::Hertz;
 use embassy_stm32::timer::low_level::{RoundTo, Timer};
+use embassy_stm32::wdg::IndependentWatchdog;
 use firmware::filter::ComplementaryFilter;
 use firmware::guard::{GUARD_ATTRIBUTES, MPU_ENABLE, guard_base};
 use firmware::imu::{Errors, Imu, ModelImu};
@@ -70,6 +71,11 @@ static BOOT: BootReport = BootReport::new();
 /// software, power-on, pin and brown-out.
 const RESET_FLAGS: u32 = 0xFE00_0000;
 
+/// The watchdog resets the chip if the loop stops feeding it for this long, in
+/// microseconds: 100 ticks. Its own oscillator is far less precise than the
+/// loop's, so the margin is wide.
+const WATCHDOG_TIMEOUT_US: u32 = 100_000;
+
 /// The filter trusts the gyro over this long, in seconds.
 const TIME_CONSTANT_S: f32 = 0.5;
 
@@ -87,6 +93,8 @@ struct ControlLoop {
     filter: ComplementaryFilter,
     /// The only writer of `ATTITUDE`.
     attitude: AttitudeWriter<'static>,
+    /// Running since boot. The loop feeds it once a tick.
+    watchdog: IndependentWatchdog<'static, IWDG>,
 }
 
 /// Carries the control loop from `main` to TIM3. It's empty once TIM3 has
@@ -105,6 +113,10 @@ async fn main(_spawner: embassy_executor::Spawner) {
     // DMA would share the loop's priority by default, so it waits a level below.
     config.dma_interrupt_priority = Priority::P1;
     let p = embassy_stm32::init(config);
+
+    // From here a hang resets the chip, before the loop's first tick too.
+    let mut watchdog = IndependentWatchdog::new(p.IWDG, WATCHDOG_TIMEOUT_US);
+    watchdog.unleash();
 
     // The Discovery board's green LED is on PD12.
     let led = Output::new(p.PD12, Level::Low, Speed::Low);
@@ -144,6 +156,7 @@ async fn main(_spawner: embassy_executor::Spawner) {
             imu: ModelImu::new(Errors::TYPICAL, 1),
             filter: ComplementaryFilter::new(TIME_CONSTANT_S),
             attitude,
+            watchdog,
         }));
     });
 
@@ -246,6 +259,8 @@ fn TIM3() {
         control.led.toggle();
     }
 
+    control.watchdog.pet();
+
     // If the timer has overflowed again, this tick missed its deadline.
     let overran = regs.sr().read().uif();
     control.recorder.record(Tick {
@@ -261,7 +276,8 @@ fn TIM3() {
 /// loop runs.
 fn take_control(slot: &mut Option<ControlLoop>) {
     let Some(control) = cortex_m::interrupt::free(|cs| HANDOFF.borrow(cs).take()) else {
-        // There's no loop to run, so stop the interrupt.
+        // There's no loop to run, so stop the interrupt. Nothing feeds the
+        // watchdog, so it resets the chip.
         interrupt::TIM3.disable();
         return;
     };

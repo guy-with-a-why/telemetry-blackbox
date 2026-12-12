@@ -20,12 +20,25 @@ pub fn run() {
     fault();
     #[cfg(feature = "panic-drill")]
     panic_now();
+    #[cfg(feature = "stall-drill")]
+    stall();
 }
 
 /// Runs an undefined instruction, which faults.
 #[cfg(feature = "fault-drill")]
 fn fault() {
     cortex_m::asm::udf();
+}
+
+/// Enters a critical section that never ends, so TIM3 never runs again and
+/// nothing feeds the watchdog.
+#[cfg(feature = "stall-drill")]
+fn stall() {
+    cortex_m::interrupt::free(|_| {
+        loop {
+            cortex_m::asm::nop();
+        }
+    });
 }
 
 #[cfg(feature = "panic-drill")]
