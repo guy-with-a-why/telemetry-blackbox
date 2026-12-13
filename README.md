@@ -249,6 +249,7 @@ which is built on the STM32F407VG, a Cortex-M4F.
 - [PM0214 Cortex-M4 programming manual](https://www.st.com/resource/en/programming_manual/pm0214-stm32-cortexm4-mcus-and-mpus-programming-manual-stmicroelectronics.pdf): the NVIC, interrupt priorities, SysTick and the FPU.
 - [ARMv7-M Architecture Reference Manual](https://developer.arm.com/documentation/ddi0403/latest/): exception entry, stacking faults and lockup.
 - [flip-link](https://github.com/knurling-rs/flip-link): the linker wrapper that puts the stack below the statics.
+- [`ASSERT` in linker scripts](https://sourceware.org/binutils/docs/ld/Miscellaneous-Commands.html): failing the link when a layout breaks a rule, as in ADR 9.
 - [ES0182 errata](https://www.st.com/resource/en/errata_sheet/es0182-stm32f405407xx-and-stm32f415417xx-device-errata-stmicroelectronics.pdf): known silicon faults. Renode won't reproduce them, but real hardware would.
 - [UM1472 Discovery kit user manual](https://www.st.com/resource/en/user_manual/um1472-discovery-kit-with-stm32f407vg-mcu-stmicroelectronics.pdf): the board around the chip.
 - [Renode's STM32F4 Discovery platform](https://github.com/renode/renode/blob/master/platforms/boards/stm32f4_discovery-kit.repl) and the [Renode documentation](https://renode.readthedocs.io/en/latest/).
