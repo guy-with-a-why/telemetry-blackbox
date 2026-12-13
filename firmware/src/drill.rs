@@ -13,7 +13,7 @@ pub async fn wait_for_button(button: &Input<'_>) {
 }
 
 /// Dives down the stack with interrupts masked, leaving 16 bytes of `0xAA` in
-/// each frame, until the guard stops it.
+/// each frame, until the guard stops the dive.
 #[cfg(feature = "stack-drill")]
 pub fn dive() {
     cortex_m::interrupt::free(|_| descend());
@@ -24,7 +24,7 @@ pub fn dive() {
 fn descend() {
     let mut fill = [0xAA_u8; 16];
     // The compiler can't see that this is always true, so the recursion has no
-    // end it can prove.
+    // end the compiler can prove.
     if core::hint::black_box(true) {
         descend();
     }

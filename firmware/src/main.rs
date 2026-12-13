@@ -141,7 +141,7 @@ async fn main(_spawner: embassy_executor::Spawner) {
 }
 
 /// Puts a no-access MPU region at the bottom of the stack, so an overflow
-/// faults before it leaves the stack.
+/// faults before leaving the stack.
 fn guard_stack(mpu: &cortex_m::peripheral::MPU) {
     #[expect(unsafe_code, reason = "the linker, not Rust, defines the symbol")]
     unsafe extern "C" {
@@ -152,7 +152,7 @@ fn guard_stack(mpu: &cortex_m::peripheral::MPU) {
     let base = guard_base((&raw const _stack_end).addr() as u32);
     #[expect(unsafe_code, reason = "a wrong MPU region can fault any access")]
     // SAFETY: region 0 covers only the bottom of the stack, and the default
-    // map stays behind it for everything else.
+    // map stays behind region 0 for everything else.
     unsafe {
         mpu.rnr.write(0);
         mpu.rbar.write(base);
