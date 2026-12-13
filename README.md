@@ -140,18 +140,19 @@ landing in ClickHouse.
 Still being built. When it's done, it will look like this:
 
 ```bash
-mise install    # pinned tools: just, D2, uv, kubectl, Helm and more
-just bench      # check everything is installed
-just lint       # formatting and lints for the crates, firmware and bbcheck
-just test       # the tests, plus a firmware build
-just coverage   # line coverage across Rust and Python
-just fuzz       # fuzz the loop's timing recorder
-just cluster    # five VMs and a highly available cluster
-just deploy     # Redpanda, ClickHouse, Grafana, gateway and pipeline
-just fly        # boot the firmware in Renode and start streaming
-just check      # run bbcheck against ClickHouse
-just docs       # build the docs site into book/
-just audit      # scan the history for secrets
+mise install      # pinned tools: just, D2, uv, kubectl, Helm and more
+just bench        # check everything is installed
+just lint         # formatting and lints for the crates, firmware and bbcheck
+just test         # the tests, plus a firmware build
+just coverage     # line coverage across Rust and Python
+just fuzz         # fuzz the loop's timing recorder
+just cluster      # five VMs and a highly available cluster
+just deploy       # Redpanda, ClickHouse, Grafana, gateway and pipeline
+just fly          # boot the firmware in Renode and start streaming
+just drill stack  # break the firmware on purpose and read why the board reset
+just check        # run bbcheck against ClickHouse
+just docs         # build the docs site into book/
+just audit        # scan the history for secrets
 ```
 
 `just` on its own lists every recipe. You'll also need Linux with KVM, about
@@ -202,6 +203,8 @@ Each gets a short record in `docs/adr/`.
 5. just and mise over make, and a local registry for images.
 6. A scripted kubeadm bootstrap over Terraform or Ansible.
 7. OSV-Scanner and a fixed triage routine over Dependabot alone.
+8. A guarded stack and a fault record in CCM over a silent halt.
+9. A link-time check on the stack's range over trusting flip-link's layout.
 
 ## Results
 
@@ -245,6 +248,9 @@ which is built on the STM32F407VG, a Cortex-M4F.
 - [STM32F407VG datasheet](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf): pinout, memory map and electrical limits.
 - [RM0090 reference manual](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf): the timers, USART, DMA and clocks, register by register.
 - [PM0214 Cortex-M4 programming manual](https://www.st.com/resource/en/programming_manual/pm0214-stm32-cortexm4-mcus-and-mpus-programming-manual-stmicroelectronics.pdf): the NVIC, interrupt priorities, SysTick and the FPU.
+- [ARMv7-M Architecture Reference Manual](https://developer.arm.com/documentation/ddi0403/latest/): exception entry, stacking faults and lockup.
+- [flip-link](https://github.com/knurling-rs/flip-link): the linker wrapper that puts the stack below the statics.
+- [`ASSERT` in linker scripts](https://sourceware.org/binutils/docs/ld/Miscellaneous-Commands.html): failing the link when a layout breaks a rule, as in ADR 9.
 - [ES0182 errata](https://www.st.com/resource/en/errata_sheet/es0182-stm32f405407xx-and-stm32f415417xx-device-errata-stmicroelectronics.pdf): known silicon faults. Renode won't reproduce them, but real hardware would.
 - [UM1472 Discovery kit user manual](https://www.st.com/resource/en/user_manual/um1472-discovery-kit-with-stm32f407vg-mcu-stmicroelectronics.pdf): the board around the chip.
 - [Renode's STM32F4 Discovery platform](https://github.com/renode/renode/blob/master/platforms/boards/stm32f4_discovery-kit.repl) and the [Renode documentation](https://renode.readthedocs.io/en/latest/).

@@ -59,7 +59,32 @@ logs each change. `runMacro $timing` at the monitor prompt prints the ticks,
 overruns, missed ticks, worst jitter and anomalies so far.
 `runMacro $attitude` prints the latest roll, pitch and yaw the loop estimated
 from its modelled IMU, how many ticks have updated them and how often the
-filter has reset. Type `quit` to stop it.
+filter has reset. `runMacro $boot` prints why the last run stopped and the
+reset flags boot found. Renode zeroes its RAM on every reset, but the board
+model keeps CCM RAM, where the fault record lives, as the chip does. Type
+`quit` to stop Renode.
+
+## Drills
+
+```bash
+just drill stack   # overflow the stack into its guard
+just drill fault   # run an undefined instruction
+just drill panic   # panic
+just drill stall   # mask interrupts for good, so the loop stops feeding the watchdog
+```
+
+A drill breaks the firmware on purpose, behind a cargo feature that's off by
+default. `gpioPortA.UserButton Press` in the monitor starts the drill. The
+stack drill dives down the stack with interrupts masked, 32 bytes a frame,
+until a 1 KB no-access MPU region at the bottom of the stack stops the dive
+with a fault. flip-link puts the stack below the statics, so the dive never
+reaches them.
+
+Every fault and panic saves why to the fault record, then resets the chip.
+The independent watchdog runs from boot and the loop feeds it every tick, so
+the watchdog resets the chip 100 ms after the loop stops. After a drill,
+`runMacro $boot` shows what the last run saved. A stall leaves no cause, only
+the mark that the run never finished.
 
 ## Docs and diagrams
 
