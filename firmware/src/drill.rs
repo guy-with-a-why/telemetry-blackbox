@@ -1,10 +1,11 @@
-//! Drills that break the firmware on purpose. Each sits behind a cargo
-//! feature that's off by default, and the Discovery's blue button starts it.
+//! Drills that break the firmware on purpose. Each drill sits behind a cargo
+//! feature that's off by default, and the Discovery's blue button starts the
+//! drill.
 
 use embassy_stm32::gpio::Input;
 use embassy_time::Timer;
 
-/// Returns once the blue button is down. It polls every 10 ms.
+/// Returns once the blue button is down, polling every 10 ms.
 pub async fn wait_for_button(button: &Input<'_>) {
     while button.is_low() {
         Timer::after_millis(10).await;
