@@ -204,6 +204,7 @@ Each gets a short record in `docs/adr/`.
 6. A scripted kubeadm bootstrap over Terraform or Ansible.
 7. OSV-Scanner and a fixed triage routine over Dependabot alone.
 8. A guarded stack and a fault record in CCM over a silent halt.
+9. A link-time check on the stack's range over trusting flip-link's layout.
 
 ## Results
 
