@@ -17,3 +17,4 @@ status says so. Every decision and every reversal stays on file.
 | 5 | [just and mise over make, and a local registry for images](0005-just-mise-and-a-local-registry.md) | Accepted |
 | 6 | [A scripted kubeadm bootstrap over Terraform or Ansible](0006-scripted-kubeadm-bootstrap.md) | Accepted |
 | 7 | [OSV-Scanner and a fixed triage routine over Dependabot alone](0007-osv-scanner-and-a-triage-routine.md) | Accepted |
+| 8 | [A guarded stack and a fault record in CCM over a silent halt](0008-guarded-stack-and-fault-record.md) | Accepted |

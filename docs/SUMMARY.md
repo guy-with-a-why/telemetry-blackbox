@@ -26,6 +26,7 @@
   - [0005. just, mise and a local registry](adr/0005-just-mise-and-a-local-registry.md)
   - [0006. A scripted kubeadm bootstrap](adr/0006-scripted-kubeadm-bootstrap.md)
   - [0007. OSV-Scanner and a triage routine](adr/0007-osv-scanner-and-a-triage-routine.md)
+  - [0008. A guarded stack and a fault record](adr/0008-guarded-stack-and-fault-record.md)
 - [Runbooks](runbooks/README.md)
   - [Bootstrap the cluster by hand](runbooks/bootstrap.md)
   - [Lose one control plane, then two](runbooks/control-plane.md)
