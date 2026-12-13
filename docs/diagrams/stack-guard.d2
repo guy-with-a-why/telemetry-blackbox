@@ -1,0 +1,38 @@
+# SRAM before and after #201, high addresses at the top. flip-link puts the
+# stack below the statics, a no-access MPU region guards its bottom, and the
+# fault record sits in CCM RAM, outside the image. Addresses from llvm-nm on
+# the release builds.
+direction: right
+
+before: "Before: the stack grows into the statics" {
+  grid-rows: 3
+  grid-gap: 0
+  peak: "0x2002_0000  top of the stack"
+  stack: "Stack, 130,680 bytes\ngrows down, nothing stops it" {
+    height: 140
+    style.stroke: "#e5534b"
+    style.stroke-width: 3
+  }
+  statics: "0x2000_0000  statics, 392 bytes\nATTITUDE at 0x2000_0158\nLOOP_TIMING at 0x2000_0170"
+}
+
+after: "After: flip-link and the guard" {
+  grid-rows: 3
+  grid-gap: 0
+  statics: "0x2001_FA08  statics, 1,528 bytes\nBOOT, the fault stack,\nATTITUDE, LOOP_TIMING"
+  stack: "Stack, 128,520 bytes\ngrows down" {
+    height: 140
+  }
+  guard: "0x2000_0000  guard, 1 KB\nno access: a frame here faults" {
+    style.stroke: "#46954a"
+    style.stroke-width: 3
+  }
+}
+
+ccm: "0x1000_0000  CCM RAM\nthe fault record, 104 bytes\noutside the image, kept through a reset" {
+  style.stroke: "#46954a"
+  style.stroke-width: 3
+}
+
+before -> after: "#201"
+after -> ccm: "faults and panics\nwrite here"

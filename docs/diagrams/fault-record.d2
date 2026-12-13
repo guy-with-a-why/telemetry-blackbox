@@ -1,0 +1,27 @@
+# Every way the firmware stops now ends in a reset, and the next boot says
+# why. A fault or panic writes the record first. A stalled loop writes
+# nothing, so the record still says the run was running.
+direction: right
+
+guard: "Stack hits the guard"
+udf: "Undefined instruction"
+panic: "Panic"
+stall: "Loop stops"
+
+entry: "HardFault\nmoves to its own stack"
+save: "Fault record in CCM\ncause, registers,\nticks and attitude"
+watchdog: "Watchdog\n100 ms unfed"
+reset: "Chip resets"
+boot: "Next boot reads the record\nthen marks the run running" {
+  style.stroke: "#46954a"
+  style.stroke-width: 3
+}
+
+guard -> entry
+udf -> entry
+entry -> save
+panic -> save
+save -> reset
+stall -> watchdog
+watchdog -> reset: "no record written"
+reset -> boot
