@@ -1,10 +1,10 @@
 //! What stopped the firmware last time, kept in RAM that a reset leaves alone.
 //!
-//! Boot marks the record running. A fault or panic handler overwrites it with
-//! the cause, then resets the chip. The next boot reads it back. A running mark
-//! there means the run stopped with no handler: the watchdog, a lockup, the
-//! reset pin or a debug probe. Power lost long enough to lose RAM leaves no
-//! record at all.
+//! Boot marks the record running. A fault or panic handler overwrites the
+//! record with the cause, then resets the chip. The next boot reads the record
+//! back. A running mark there means the run stopped with no handler: the
+//! watchdog, a lockup, the reset pin or a debug probe. Power lost long enough
+//! to lose RAM leaves no record at all.
 
 use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
@@ -87,7 +87,7 @@ pub struct Fault {
 pub struct PanicSite {
     pub line: u32,
     pub column: u32,
-    /// The end of the file name, if it's longer than [`FILE_BYTES`].
+    /// The end of the file name, if the name is longer than [`FILE_BYTES`].
     pub file: [u8; FILE_BYTES],
     pub file_len: u8,
 }
