@@ -46,10 +46,10 @@ pub struct Published {
 /// The latest finite attitude, for telemetry to read.
 ///
 /// Only the [`AttitudeWriter`] that [`SharedAttitude::writer`] hands out
-/// writes it. A count around each write lets a reader the writer interrupted
-/// see the torn copy and read again. [`read`](Self::read) waits for a write to
-/// finish, so call it only from code the writer can preempt. Code that can
-/// preempt the writer, such as a fault handler, calls
+/// writes the attitude. A count around each write lets a reader the writer
+/// interrupted see the torn copy and read again. [`read`](Self::read) waits
+/// for a write to finish, so call `read` only from code the writer can
+/// preempt. Code that can preempt the writer, such as a fault handler, calls
 /// [`try_read`](Self::try_read). The fields stay in this order, so a debugger
 /// or Renode can read them at fixed offsets.
 #[repr(C)]
@@ -103,7 +103,7 @@ impl SharedAttitude {
     /// The latest attitude, never one half-written, with the write that
     /// published it.
     ///
-    /// While a write is under way it spins and tries again, so it returns
+    /// `read` spins and tries again while a write is under way, and returns
     /// only once the writer finishes. A caller that preempted the writer
     /// spins for good, because the writer can't run until that caller
     /// returns. Such a caller uses [`try_read`](Self::try_read).
@@ -116,8 +116,9 @@ impl SharedAttitude {
         }
     }
 
-    /// The latest attitude, or `None` if a write was under way. It never
-    /// waits, because a caller that preempted the writer would wait forever.
+    /// The latest attitude, or `None` if a write was under way. `try_read`
+    /// never waits, because a caller that preempted the writer would wait
+    /// forever.
     pub fn try_read(&self) -> Option<Published> {
         let before = self.sequence.load(Acquire);
         let attitude = Attitude {
