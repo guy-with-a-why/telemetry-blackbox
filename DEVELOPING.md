@@ -62,7 +62,7 @@ from its modelled IMU, how many ticks have updated them and how often the
 filter has reset. `runMacro $boot` prints why the last run stopped and the
 reset flags boot found. Renode zeroes its RAM on every reset, but the board
 model keeps CCM RAM, where the fault record lives, as the chip does. Type
-`quit` to stop it.
+`quit` to stop Renode.
 
 ## Drills
 

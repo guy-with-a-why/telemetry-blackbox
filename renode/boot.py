@@ -1,5 +1,5 @@
-# Prints why the last run stopped, as boot found it. blackbox.resc runs it
-# from `runMacro $boot`.
+# Prints why the last run stopped, as boot found the record and reset flags.
+# blackbox.resc runs this script from `runMacro $boot`.
 #
 # The fields are BOOT's in order: the stop's code, RCC_CSR's reset flags, then
 # the fault record's 26 words as boot read them. firmware/src/record.rs lays

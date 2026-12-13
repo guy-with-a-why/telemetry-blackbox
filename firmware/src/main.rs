@@ -40,9 +40,10 @@ static ATTITUDE: SharedAttitude = SharedAttitude::new();
 
 #[expect(unsafe_code, reason = "the linker, not Rust, places the record")]
 unsafe extern "C" {
-    /// Why the last run stopped. memory.x puts it at the start of CCM RAM,
-    /// outside the image, so start-up, a reset and loading the image all leave
-    /// it alone. Only boot and the fault and panic handlers write it.
+    /// Why the last run stopped. memory.x puts the record at the start of CCM
+    /// RAM, outside the image, so start-up, a reset and loading the image all
+    /// leave the record alone. Only boot and the fault and panic handlers
+    /// write the record.
     #[link_name = "__fault_record"]
     safe static FAULT_RECORD: FaultRecord;
 }
