@@ -46,12 +46,13 @@ pub struct Published {
 /// The latest finite attitude, for telemetry to read.
 ///
 /// Only the [`AttitudeWriter`] that [`SharedAttitude::writer`] hands out
-/// writes the attitude. A count around each write lets a reader the writer
-/// interrupted see the torn copy and read again. [`read`](Self::read) waits
-/// for a write to finish, so call `read` only from code the writer can
-/// preempt. Code that can preempt the writer, such as a fault handler, calls
-/// [`try_read`](Self::try_read). The fields stay in this order, so a debugger
-/// or Renode can read them at fixed offsets.
+/// writes the attitude. A reader the writer interrupts can copy a torn
+/// attitude, with some angles from the last write and the rest from the new
+/// one. A count around each write lets the reader spot the tear and read
+/// again. [`read`](Self::read) waits for a write to finish, so call `read`
+/// only from code the writer can preempt. Code that can preempt the writer,
+/// such as a fault handler, calls [`try_read`](Self::try_read). The fields
+/// stay in this order, so a debugger or Renode can read them at fixed offsets.
 #[repr(C)]
 pub struct SharedAttitude {
     /// Odd while a write is under way. Halved, it counts the writes.
