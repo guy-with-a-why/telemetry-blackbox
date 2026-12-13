@@ -177,8 +177,8 @@ fly:
     cd firmware && cargo build --release --locked
     renode --console --disable-xwt renode/blackbox.resc
 
-# Build a drill (stack, fault or panic) and boot it on the simulated board;
-# `gpioPortA.UserButton Press` starts it
+# Build a drill (stack, fault, panic or stall) and boot the build in Renode;
+# `gpioPortA.UserButton Press` starts the drill
 drill name:
     cd firmware && cargo build --release --locked --features {{ quote(name + "-drill") }}
     renode --console --disable-xwt renode/blackbox.resc
