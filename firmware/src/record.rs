@@ -1,10 +1,13 @@
 //! The fault record: why the last run stopped, in RAM that survives a reset.
 //!
-//! Boot marks the record running. A fault or panic handler overwrites the
-//! record with the cause, then resets the chip. The next boot reads the record
-//! back. A running mark there means the run stopped with no handler: the
-//! watchdog, a lockup, the reset pin or a debug probe. Power lost long enough
-//! to lose RAM leaves no record at all.
+//! Boot marks the record running. A fault or panic handler writes the cause
+//! over that mark, then resets the chip. The next boot reads one of three
+//! things:
+//!
+//! - A cause: the fault or panic, with what the loop had done.
+//! - The running mark: the run stopped with no handler. The watchdog, a lockup,
+//!   the reset pin or a debug probe reset the chip.
+//! - No valid record: the first boot, or RAM that lost power.
 
 use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
