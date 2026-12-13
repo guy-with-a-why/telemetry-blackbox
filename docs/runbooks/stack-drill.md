@@ -1,4 +1,4 @@
-# Overflow the stack and read why it reset
+# Overflow the stack and read why the board reset
 
 The stack drill overflows the stack on purpose with a recursive dive. Before
 #201 the overflow wrote over the statics, the flight recorder's own counters
@@ -8,16 +8,16 @@ fault in CCM RAM and the chip resets. The next boot reads the record and says
 why the last run ended. [ADR 8](../adr/0008-guarded-stack-and-fault-record.md)
 has the reasons.
 
-I last ran it on 10 December 2026. The board reset the moment the button went
-down, and the next boot read the fault from the record. Two seconds later it
-had flown 1,997 clean ticks.
+I last ran the drill on 10 December 2026. The board reset the moment the
+button went down, and the next boot read the fault from the record. Two
+seconds later the loop had flown 1,997 clean ticks.
 
 Everything runs in Renode, in one terminal. No board.
 
 ## Before I start
 
-- The firmware includes #201: `main`, or the #201 stack until it merges.
-- `mise install` has run. It brings flip-link, which links the firmware:
+- The firmware includes #201: `main`, or the #201 stack until the stack merges.
+- `mise install` has run, for flip-link, which links the firmware:
 
   ```bash
   mise ls | grep flip-link
@@ -34,9 +34,9 @@ Everything runs in Renode, in one terminal. No board.
 just drill stack
 ```
 
-It builds the firmware with the `stack-drill` feature and boots the simulated
-board. The green LED log toggles every 500 ms, and the monitor shows the
-`(blackbox)` prompt.
+The recipe builds the firmware with the `stack-drill` feature and boots the
+simulated board. The green LED log toggles every 500 ms, and the monitor
+shows the `(blackbox)` prompt.
 
 I check that the run starts clean:
 
@@ -60,7 +60,7 @@ The dive starts at once. Renode logs
 again. There's no 100 ms pause. HardFault saves the record and resets the chip
 itself, so the watchdog plays no part.
 
-### 3. Prove it
+### 3. Read the record
 
 ```text
 runMacro $boot
@@ -118,9 +118,9 @@ has the full run.
 The same dive, as the `stack-drill` feature, on the firmware after #210. With
 the `RefCell` gone the loop kept ticking, 3,026 ticks, but worst jitter went
 from 125 ns to 232 µs while the dive masked interrupts. The loop repainted the
-fill every tick. The scars stayed in words it never rewrites:
+fill every tick. The scars stayed in words the loop never rewrites:
 
-| Word | Value | What it is |
+| Word | Value | What the value is |
 |---|---|---|
 | `ATTITUDE.resets` | `0x2000_01B8` | an address |
 | `ATTITUDE`'s taken word | `0x0800_1AC7` | a return address into the dive |
@@ -186,9 +186,9 @@ below SRAM.
 - flip-link puts the stack below the statics, so the dive runs down towards
   the bottom of SRAM, away from them.
 - A 1 KB no-access MPU region at `_stack_end` (`0x2000_0000`) is bigger than
-  any frame, so the dive can't step over it and faults inside it. Renode
-  ignores stores below SRAM, and silicon would raise an imprecise bus fault
-  some instructions later, so the fault has to come from the guard.
+  any frame, so the dive can't step over the guard and faults inside it.
+  Renode ignores stores below SRAM, and silicon would raise an imprecise bus
+  fault some instructions later, so the fault has to come from the guard.
 - The core stacks its exception frame on the faulting stack, which is already
   in the guard. HardFault moves MSP to its own 1 KB stack before any Rust runs.
 - The record sits in CCM RAM at `0x1000_0000`, outside the image. Neither
@@ -197,7 +197,7 @@ below SRAM.
 - Boot reads the record and `RCC_CSR`, publishes both in `BOOT`, then marks
   the run running for the next boot.
 
-## When it goes wrong
+## When the drill goes wrong
 
 ### `$boot` says power-on after the press
 
@@ -214,8 +214,8 @@ because the log grows by gigabytes. Then I check that `main` still calls
 ### The LED stops and doesn't come back
 
 The core locked up, with PC `0xEFFF_FFFE`, because a handler faulted. The
-watchdog should reset the chip within 100 ms. If it doesn't, the watchdog
-never started.
+watchdog should reset the chip within 100 ms. If the chip doesn't reset, the
+watchdog never started.
 
 ### `$boot` says no handler ran
 
@@ -226,8 +226,9 @@ board, something changed: the drill, the guard or the watchdog timeout.
 ### What I don't do
 
 I never run the drill without the guard to see the old behaviour. The run
-above shows it, and below SRAM Renode writes a warning for every store. For a
-before and after, I build the commit before #246 in its own worktree.
+above shows the old behaviour, and below SRAM Renode writes a warning for
+every store. For a before and after, I build the commit before #246 in its
+own worktree.
 
 The other drills work the same way: `just drill fault`, `just drill panic` and
 `just drill stall` each leave their own cause in `$boot`.
