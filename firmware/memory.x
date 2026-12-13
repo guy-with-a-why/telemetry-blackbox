@@ -17,3 +17,9 @@ MEMORY
 /* The fault record sits outside the image, so nothing that loads the image
    (a probe, or Renode on every reset) writes over the record. */
 __fault_record = ORIGIN(RECORD);
+
+/* The stack runs from _stack_end up to _stack_start, and the guard sits at
+   _stack_end. An overflow would write over a static in that range and the
+   guard would cover that static, so the link fails instead. */
+ASSERT(__euninit <= _stack_end || __sdata >= _stack_start, "
+ERROR(memory.x): statics lie between _stack_end and _stack_start");

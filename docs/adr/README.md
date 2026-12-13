@@ -18,3 +18,4 @@ status says so. Every decision and every reversal stays on file.
 | 6 | [A scripted kubeadm bootstrap over Terraform or Ansible](0006-scripted-kubeadm-bootstrap.md) | Accepted |
 | 7 | [OSV-Scanner and a fixed triage routine over Dependabot alone](0007-osv-scanner-and-a-triage-routine.md) | Accepted |
 | 8 | [A guarded stack and a fault record in CCM over a silent halt](0008-guarded-stack-and-fault-record.md) | Accepted |
+| 9 | [A link-time check on the stack's range over trusting flip-link's layout](0009-stack-range-check.md) | Accepted |
