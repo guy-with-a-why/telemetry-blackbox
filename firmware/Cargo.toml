@@ -26,6 +26,11 @@ embassy-stm32 = { version = "0.6.0", features = ["stm32f407vg", "rt", "time-driv
 embassy-time = "0.5.1"
 panic-halt = "1.0.0"
 
+[features]
+# Overflows the stack once the blue button is pressed. `just drill stack`
+# boots it.
+stack-drill = []
+
 # The tests never fork or time out a case, so proptest leaves out the crates
 # that do.
 [dev-dependencies]
