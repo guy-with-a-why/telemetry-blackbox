@@ -34,8 +34,8 @@ The constraints:
 
 - No board yet. Every claim has to show in Renode 1.17.
 - On silicon the space below `0x2000_0000` is reserved, and a store there is
-  an imprecise bus fault. It can land instructions after the store that
-  caused it.
+  an imprecise bus fault. The fault can land instructions after the store
+  that caused it.
 - On every exception the core stacks eight registers on the current stack
   before the handler runs. If that stack is the one that faulted, the frame
   goes somewhere broken.
@@ -51,7 +51,7 @@ The constraints:
   flip-link pinned in `mise.toml`. #246.
 - A 1 KB no-access MPU region guards the bottom of the stack, from
   cortex-m-rt's `_stack_end`. That's more than any frame in the firmware, so
-  no frame can step over it and an overflow faults inside the guard.
+  no frame can step over the guard and an overflow faults inside the guard.
   `firmware/src/guard.rs`, set up first thing in `main`. #246.
 - HardFault and `DefaultHandler` enter through naked functions that move MSP
   to a 1 KB fault stack before any Rust runs, and pass the old SP on.
@@ -62,15 +62,15 @@ The constraints:
   at `0x1000_0000`, then reset with SYSRESETREQ. A record that fails the
   checksum reads as a power-on. `firmware/src/record.rs`, #247. `memory.x`
   gives the record a 104-byte region of its own, outside the image, and
-  places it by the symbol `__fault_record`. #248.
+  places the record by the symbol `__fault_record`. #248.
 - Boot reads the record and `RCC_CSR`, clears the flags, publishes both in
   `BOOT` for #6, then marks the run running. A running mark at the next boot
   means no handler ran: the watchdog, a lockup, the reset pin or a probe.
-  Power lost long enough to lose CCM leaves no record, so it reads as a
-  power-on. #248.
-- The IWDG resets the chip after 100 ms without a feed. `main` starts it
-  straight after `embassy_stm32::init`, so a hang before the first tick
-  resets too, and the control loop feeds it every tick. #250.
+  Power lost long enough to lose CCM leaves no record, so the next boot reads
+  as a power-on. #248.
+- The IWDG resets the chip after 100 ms without a feed. `main` starts the
+  IWDG straight after `embassy_stm32::init`, so a hang before the first tick
+  resets too, and the control loop feeds the IWDG every tick. #250.
 - Fault paths read shared state with `SharedAttitude::try_read`, which makes
   one attempt. `read` is `try_read` in a loop. #244.
 - `renode/blackbox.repl` maps CCM as a Python peripheral that keeps its words
@@ -80,27 +80,30 @@ The constraints:
 
 ## Options I turned down
 
-- **`.uninit` in SRAM.** It sits in the stack's path, and Renode zeroes SRAM,
-  so it could never be shown working.
+- **`.uninit` in SRAM.** The section sits in the stack's path, and Renode
+  zeroes SRAM, so a record there could never be shown working.
 - **flip-link alone.** Renode can't show the fault, and on silicon the bus
   fault is imprecise. The first flip-link-only run dived 150 MB below SRAM
   and wrote a 4.4 GB log.
-- **The MPU's smallest region, 32 bytes.** A frame over 32 bytes that stores
-  its lowest slot first steps over it. #6's MAVLink buffers reach 280 bytes.
+- **The MPU's smallest region, 32 bytes.** A frame over 32 bytes that
+  stores its lowest slot first steps over the guard. #6's MAVLink buffers
+  reach 280 bytes.
 - **An MPU guard alone, with the stack above the statics.** If the guard is
   ever off or misconfigured, an overflow runs straight into the statics again.
 - **HardFault in plain Rust.** Its first push lands on the faulting stack. The
   spike locked up with PC `0xEFFF_FFFE`.
 - **Moving MSP back to the top of the main stack.** After a shallow fault the
-  frame sits there, and the handler would overwrite it before reading it.
+  frame sits there, and the handler would overwrite the frame before
+  reading it.
 - **A separate MemManage handler.** A second entry point to keep correct, for
   a cause `CFSR` already records.
-- **A `NOLOAD` section in CCM.** It's still part of the image, and Renode's
-  reload zeroed the record on every reset.
-- **Backup SRAM (4K at `0x4002_4000`).** It survives power loss with VBAT, but
-  needs the PWR clock and a write unlock at boot, and Renode doesn't map it.
+- **A `NOLOAD` section in CCM.** The section is still part of the image, and
+  Renode's reload zeroed the record on every reset.
+- **Backup SRAM (4K at `0x4002_4000`).** The region survives power loss with
+  VBAT, but needs the PWR clock and a write unlock at boot, and Renode doesn't
+  map the region.
   More moving parts for no gain until there's a battery.
-- **Trusting `RCC_CSR` alone.** It works on silicon, not in Renode.
+- **Trusting `RCC_CSR` alone.** The reset flags work on silicon, not in Renode.
 - **Halting for a debugger.** Fine on a bench, useless in flight.
 
 ## Consequences
@@ -115,9 +118,10 @@ The constraints:
   embassy bump may break the build.
 - A panic no longer halts on the bench. I read the record instead of a halted
   core.
-- A fault that repeats at boot becomes a reset loop. The record shows it, but
-  nothing stops it yet.
-- The CCM persistence in Renode is my model. A real board has to confirm it.
+- A fault that repeats at boot becomes a reset loop. The record shows each
+  fault, but nothing breaks the loop yet.
+- Renode's CCM persistence is my model. A real board has to confirm CCM keeps
+  its words through a reset.
 - On silicon `RCC_CSR` and the record read together. Every internal reset
   pulses NRST, so the pin flag comes with each:
   - Software and pin with a fault or panic: a handler reset the chip.
