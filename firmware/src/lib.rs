@@ -13,6 +13,7 @@ use filter::ComplementaryFilter;
 use imu::Reading;
 
 pub mod filter;
+pub mod guard;
 pub mod imu;
 mod maths;
 

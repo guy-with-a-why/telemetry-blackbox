@@ -24,6 +24,17 @@ checksum_source = "mise-versions"
 url = "https://github.com/d2lang/d2/releases/download/v0.9.0/d2-v0.9.0-linux-amd64.tar.gz"
 url_api = "https://api.github.com/repos/d2lang/d2/releases/assets/549448945"
 
+[[tools."github:knurling-rs/flip-link"]]
+version = "0.1.12"
+backend = "github:knurling-rs/flip-link"
+specifiers = ["0.1.12"]
+
+[tools."github:knurling-rs/flip-link"."platforms.linux-x64"]
+checksum = "sha256:cc734ee2a84a2711c3f1ae8b660b1bb3bf65b306479b8d443ed28fd8bb706171"
+checksum_source = "mise-versions"
+url = "https://github.com/knurling-rs/flip-link/releases/download/v0.1.12/flip-link-x86_64-unknown-linux-gnu.tar.xz"
+url_api = "https://api.github.com/repos/knurling-rs/flip-link/releases/assets/314763948"
+
 [[tools."github:rust-fuzz/cargo-fuzz"]]
 version = "0.13.2"
 backend = "github:rust-fuzz/cargo-fuzz"
