@@ -89,6 +89,7 @@ test:
     cargo test --workspace --locked
     cd firmware && cargo build --locked
     cd firmware && cargo build --locked --all-features
+    scripts/stack-range-check.sh
     cd firmware && cargo test --lib --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
     cd tools/bbcheck && uv run --locked pytest
 
