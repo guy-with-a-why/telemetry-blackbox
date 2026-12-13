@@ -1,4 +1,4 @@
-//! What stopped the firmware last time, kept in RAM that a reset leaves alone.
+//! The fault record: why the last run stopped, in RAM that survives a reset.
 //!
 //! Boot marks the record running. A fault or panic handler overwrites the
 //! record with the cause, then resets the chip. The next boot reads the record
