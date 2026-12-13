@@ -94,7 +94,7 @@ struct ControlLoop {
     filter: ComplementaryFilter,
     /// The only writer of `ATTITUDE`.
     attitude: AttitudeWriter<'static>,
-    /// Running since boot. The loop feeds it once a tick.
+    /// Running since boot. The loop feeds the watchdog once a tick.
     watchdog: IndependentWatchdog<'static, IWDG>,
 }
 
@@ -277,8 +277,8 @@ fn TIM3() {
 /// loop runs.
 fn take_control(slot: &mut Option<ControlLoop>) {
     let Some(control) = cortex_m::interrupt::free(|cs| HANDOFF.borrow(cs).take()) else {
-        // There's no loop to run, so stop the interrupt. Nothing feeds the
-        // watchdog, so it resets the chip.
+        // There's no loop to run, so stop the interrupt. The watchdog, unfed,
+        // resets the chip.
         interrupt::TIM3.disable();
         return;
     };
