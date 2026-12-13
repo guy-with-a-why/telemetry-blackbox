@@ -57,7 +57,7 @@ unsafe extern "C" {
     /// of RAM. Zero-sized, because only the address is used and the guard
     /// makes the byte there unreadable.
     safe static _stack_end: [u8; 0];
-    /// The top of the stack, where it starts. Zero-sized, like `_stack_end`.
+    /// The stack's top, where the stack starts. Zero-sized, like `_stack_end`.
     safe static _stack_start: [u8; 0];
 }
 

@@ -12,8 +12,8 @@ pub async fn wait_for_button(button: &Input<'_>) {
     }
 }
 
-/// Runs the drills this build has. Each that stops the firmware stops it
-/// there, so with several only the first runs.
+/// Runs the drills this build has. The first drill that stops the firmware
+/// ends the run, so later drills never start.
 pub fn run() {
     #[cfg(feature = "stack-drill")]
     dive();

@@ -95,8 +95,8 @@ pub struct Fault {
 /// `STKERR`.
 const STACKING_FAULTS: u32 = (1 << 4) | (1 << 12);
 
-/// Whether the frame the core stacked at `sp` can be read: every word of it
-/// inside `stack`, and no fault while the core stacked it.
+/// Whether the frame the core stacked at `sp` can be read: every word of the
+/// frame inside `stack`, and no fault while stacking.
 pub fn frame_readable(sp: u32, cfsr: u32, stack: core::ops::Range<u32>) -> bool {
     sp.is_multiple_of(4)
         && sp >= stack.start

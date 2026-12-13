@@ -12,9 +12,9 @@ use crate::{_stack_end, _stack_start, ATTITUDE, FAULT_RECORD, LOOP_TIMING};
 /// Bytes of the stack the fault handlers run on.
 const FAULT_STACK_BYTES: usize = 1024;
 
-/// The fault handlers' own stack, in words of 8 bytes so it's 8-aligned. The
-/// main stack may have overflowed into the guard, and it holds the frame the
-/// handlers read, so they run here.
+/// The fault handlers' own stack, in 8-byte words so the stack is 8-aligned.
+/// The main stack may have overflowed into the guard and holds the frame the
+/// handlers read, so the handlers run here.
 static mut FAULT_STACK: [u64; FAULT_STACK_BYTES / 8] = [0; FAULT_STACK_BYTES / 8];
 
 #[expect(unsafe_code, reason = "naked functions and their exports are unsafe")]
@@ -68,8 +68,8 @@ mod vectors {
     );
 }
 
-/// Saves the fault registers, the stacked frame if it can be read and what the
-/// loop had done, then resets.
+/// Saves the fault registers, the stacked frame if readable and what the loop
+/// had done, then resets.
 extern "C" fn save_fault(sp: u32) -> ! {
     #[expect(unsafe_code, reason = "dereferencing the SCB's address")]
     // SAFETY: the SCB is always mapped, and reading these registers changes
