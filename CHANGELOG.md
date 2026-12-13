@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/guy-with-a-why/telemetry-blackbox/compare/v0.12.2...v0.13.0) (2026-12-13)
+
+
+### Features
+
+* **firmware:** guard the stack with flip-link and a no-access MPU region ([#246](https://github.com/guy-with-a-why/telemetry-blackbox/issues/246)) ([419b407](https://github.com/guy-with-a-why/telemetry-blackbox/commit/419b4071731ecbf43216d51fc761038b0c68afa5))
+* **firmware:** keep a checksummed record of why the last run stopped ([#247](https://github.com/guy-with-a-why/telemetry-blackbox/issues/247)) ([1d53e02](https://github.com/guy-with-a-why/telemetry-blackbox/commit/1d53e02e1aa8edb2d67acf7c59535c4d4a655fb8))
+* **firmware:** read the attitude without waiting, for fault paths ([#244](https://github.com/guy-with-a-why/telemetry-blackbox/issues/244)) ([021bf92](https://github.com/guy-with-a-why/telemetry-blackbox/commit/021bf926e3322e1aed00fea5d67ea77705d242e4))
+* **firmware:** read the fault record and the reset flags at boot, from CCM RAM ([#248](https://github.com/guy-with-a-why/telemetry-blackbox/issues/248)) ([b7b97b7](https://github.com/guy-with-a-why/telemetry-blackbox/commit/b7b97b7a1c0f16c5f1457b5cf67a183fdbabac01))
+* **firmware:** reset the chip with the independent watchdog when the loop stops ([#250](https://github.com/guy-with-a-why/telemetry-blackbox/issues/250)) ([138801c](https://github.com/guy-with-a-why/telemetry-blackbox/commit/138801cbe914bfeb1e6647c7b914a17be70dba5c))
+* **firmware:** save every fault and panic to the record, then reset ([#249](https://github.com/guy-with-a-why/telemetry-blackbox/issues/249)) ([f85bb55](https://github.com/guy-with-a-why/telemetry-blackbox/commit/f85bb5574fe8b347bd5d569c089322fb43622f53))
+
 ## [0.12.2](https://github.com/guy-with-a-why/telemetry-blackbox/compare/v0.12.1...v0.12.2) (2026-12-08)
 
 
