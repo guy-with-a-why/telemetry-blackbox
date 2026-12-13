@@ -16,6 +16,7 @@ pub mod filter;
 pub mod guard;
 pub mod imu;
 mod maths;
+pub mod record;
 
 /// The control loop runs at this rate.
 pub const LOOP_HZ: u32 = 1_000;
