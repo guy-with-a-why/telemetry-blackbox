@@ -60,11 +60,15 @@ frame arrive?
 
 ## The claim
 
-Cut the serial link, kill the pipeline, drain a node or lose a control plane
-in the middle of a flight. Every frame still reaches ClickHouse. Some arrive
+Kill the pipeline, drain a node or lose a control plane in the middle of a
+flight. Every frame the gateway received still reaches ClickHouse. Some arrive
 twice, because delivery is at-least-once, and ClickHouse removes the
-duplicates by key. `bbcheck` measures the outcome after each drill, and the
-numbers go in [Results](#results).
+duplicates by key.
+
+Cut the serial link and the frames sent during the cut are gone, because a
+UART has no resends. The gateway counts the gap, and `bbcheck` matches it to
+the length of the cut. `bbcheck` measures the outcome after each drill, and
+the numbers go in [Results](#results).
 
 ![Spate crashes after inserting frames 41 to 43 but before committing. On restart the same frames arrive again, and ClickHouse removes the duplicates when it merges.](docs/diagrams/chaos-proof.svg)
 
